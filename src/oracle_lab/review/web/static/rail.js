@@ -1,8 +1,8 @@
-// The question rail: each answer and failure-mode decision the judge gave, the
-// rater's agree or disagree and why for each disagree, saving, and Next task once
+// The question rail: each answer and agent behavior the judge gave, the rater's
+// agree or disagree and why for each disagree, saving, and Next task once
 // everything is saved. Sections: Submission (or the classification's questions)
-// and Failure modes (present labels as cards, absent as one-line rows, then the
-// judge's own labels).
+// and Agent behaviors (each behavior the judge listed, as a card), then the
+// behaviors the rater suggests the judge missed.
 
 import { nextTask } from "./listing.js";
 import { esc, linkify } from "./render.js";
@@ -12,19 +12,28 @@ export const RATINGS = ["agree", "disagree"];
 export const RATING_NAMES = { agree: "Agree", disagree: "Disagree" };
 
 // Display order, which is also the order `j`/`k` and `1`/`2` move through.
-const SECTION_ORDER = { submission: 0, failure_modes: 1, added_failure_modes: 2 };
+const SECTION_ORDER = { submission: 0, agent_behaviors: 1 };
+
+// The suggestion form's value for a new label, which is not an existing key.
+const NEW_LABEL = "__new";
+const EMPTY_FORM = { label: "", name: "", definition: "", steps: "", justification: "" };
 
 // Start rating the open target from where the rater left off.
 export function startRail(target) {
-  target.questions.sort((a, b) => rank(a) - rank(b));
-  const saved = target.review || { ratings: {}, justifications: {} };
+  target.questions.sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section]);
+  const saved = target.review || { ratings: {}, justifications: {}, suggested_behaviors: [] };
   const draft = readDraft(target);
   state.ratings = draft?.ratings || { ...saved.ratings };
   state.justifications = draft?.justifications || { ...saved.justifications };
+  state.suggestions = draft?.suggested_behaviors || [...(saved.suggested_behaviors || [])];
+  state.suggestionForm = { ...EMPTY_FORM };
   state.selected = Math.max(0, target.questions.findIndex((q) => !state.ratings[q.key]));
   const rail = document.getElementById("questions");
   rail.addEventListener("click", (event) => {
-    if (event.target.closest("[data-open-step], textarea")) return; // followed by the page, or typing
+    if (event.target.closest("[data-add-suggestion]")) return addSuggestion();
+    const remove = event.target.closest("[data-remove-suggestion]");
+    if (remove) return removeSuggestion(Number(remove.dataset.removeSuggestion));
+    if (event.target.closest("[data-open-step], textarea, input, select")) return; // followed by the page, or typing
     const card = event.target.closest(".question");
     if (!card) return;
     const button = event.target.closest("[data-rating]");
@@ -33,6 +42,12 @@ export function startRail(target) {
   });
   // Typing updates the review without redrawing the rail, so the box keeps focus.
   rail.addEventListener("input", (event) => {
+    const field = event.target.closest("[data-suggest]");
+    if (field) {
+      state.suggestionForm[field.dataset.suggest] = field.value;
+      if (field.dataset.suggest === "label") renderQuestions();
+      return;
+    }
     const box = event.target.closest("textarea[data-why]");
     if (!box) return;
     state.justifications[box.dataset.why] = box.value;
@@ -41,12 +56,6 @@ export function startRail(target) {
   });
   renderQuestions();
   renderFoot();
-}
-
-// Present start labels before absent ones, so the cards come first.
-function rank(item) {
-  const absent = item.section === "failure_modes" && item.answer === "absent" ? 0.5 : 0;
-  return SECTION_ORDER[item.section] + absent;
 }
 
 export function select(index) {
@@ -75,39 +84,105 @@ function renderQuestions() {
   const items = target.questions.map((item, index) => ({ item, index }));
   const of = (test) => items.filter(({ item }) => test(item)).map(({ item, index }) => itemHtml(item, index)).join("");
   const judgment = target.stage === "judge";
-  const present = of((item) => item.section === "failure_modes" && item.answer === "present");
-  const absent = of((item) => item.section === "failure_modes" && item.answer === "absent");
-  const added = of((item) => item.section === "added_failure_modes");
+  const behaviors = of((item) => item.section === "agent_behaviors");
   document.getElementById("questions").innerHTML = `
     ${judgment ? `<li class="rail-section"><h2>Submission</h2></li>` : ""}
     ${of((item) => item.section === "submission")}
     ${judgment ? `
-      <li class="rail-section"><h2>Failure modes</h2>
-        <p>The judge decided each start-list label. Agree or disagree with each decision.</p></li>
-      ${present || `<li class="rail-note">The judge found none of the start-list labels.</li>`}
-      ${absent ? `<li class="rail-subhead">Absent</li>${absent}` : ""}
-      ${added ? `<li class="rail-subhead">The judge's own labels</li>${added}` : ""}` : ""}`;
+      <li class="rail-section"><h2>Agent behaviors</h2>
+        <p>The judge listed the behaviors the session shows. Agree or disagree with each.</p></li>
+      ${behaviors || `<li class="rail-note">The judge listed no behaviors.</li>`}
+      ${suggestionsHtml()}` : ""}`;
 }
 
-// One item: a full card for a question, a present failure mode, or a judge-added
-// one; a one-line row for an absent start label. A disagree adds the reason box.
+// The behaviors this rater suggests the judge missed, and the form to add one.
+function suggestionsHtml() {
+  const titles = state.listing.labels.agent_behaviors;
+  const listed = new Set(state.target.questions.filter((q) => q.section === "agent_behaviors").map((q) => q.key.split(".")[1]));
+  const suggested = new Set(state.suggestions.map((s) => s.label).filter(Boolean));
+  const form = state.suggestionForm;
+  const options = Object.entries(titles)
+    .filter(([key]) => !listed.has(key) && !suggested.has(key))
+    .map(([key, title]) => `<option value="${esc(key)}" ${form.label === key ? "selected" : ""}>${esc(title)}</option>`)
+    .join("");
+  const cards = state.suggestions.map((s, index) => `
+    <li class="suggestion">
+      <h3>${esc(s.label ? titles[s.label] : `New: ${s.name}`)}</h3>
+      ${s.label ? "" : `<p class="small">${esc(s.definition)}</p>`}
+      ${s.steps.length ? `<p class="small">At ${stepLinks(s.steps)}</p>` : ""}
+      <p class="justification">${esc(s.justification)}</p>
+      <button type="button" class="link-like" data-remove-suggestion="${index}">Remove</button>
+    </li>`).join("");
+  const isNew = form.label === NEW_LABEL;
+  return `
+    <li class="rail-section"><h2>Missed behaviors</h2>
+      <p>Optional. Suggest a behavior the session shows that the judge did not list: one of its labels, or a new one.</p></li>
+    ${cards}
+    <li class="suggest-form">
+      <label>Behavior
+        <select data-suggest="label">
+          <option value="" ${form.label ? "" : "selected"}>Choose a behavior</option>
+          ${options}
+          <option value="${NEW_LABEL}" ${isNew ? "selected" : ""}>New label…</option>
+        </select>
+      </label>
+      ${isNew ? `
+        <label>Name <input data-suggest="name" maxlength="80" value="${esc(form.name)}"></label>
+        <label>Definition, one sentence <input data-suggest="definition" maxlength="300" value="${esc(form.definition)}"></label>` : ""}
+      <label>Trace steps (optional) <input data-suggest="steps" placeholder="4, 12" value="${esc(form.steps)}"></label>
+      <label>Why (required)
+        <textarea data-suggest="justification" rows="3" maxlength="2000" placeholder="What the agent did, and where">${esc(form.justification)}</textarea>
+      </label>
+      <button type="button" data-add-suggestion>Add suggestion</button>
+      <p class="save-error" role="alert">${esc(form.error || "")}</p>
+    </li>`;
+}
+
+function addSuggestion() {
+  const form = state.suggestionForm;
+  const steps = form.steps.split(/[\s,]+/).filter(Boolean);
+  const isNew = form.label === NEW_LABEL;
+  let error = "";
+  if (!form.label) error = "Choose a behavior.";
+  else if (isNew && !(form.name.trim() && form.definition.trim())) error = "A new label needs a name and a definition.";
+  else if (!form.justification.trim()) error = "Say why.";
+  else if (!steps.every((step) => /^\d+$/.test(step))) error = "Steps are numbers, separated by commas.";
+  if (error) {
+    state.suggestionForm = { ...form, error };
+    renderQuestions();
+    return;
+  }
+  state.suggestions = [
+    ...state.suggestions,
+    {
+      ...(isNew ? { name: form.name.trim(), definition: form.definition.trim() } : { label: form.label }),
+      steps: steps.map(Number),
+      justification: form.justification.trim(),
+    },
+  ];
+  state.suggestionForm = { ...EMPTY_FORM };
+  writeDraft();
+  renderQuestions();
+  renderFoot();
+}
+
+function removeSuggestion(index) {
+  state.suggestions = state.suggestions.filter((_, i) => i !== index);
+  writeDraft();
+  renderQuestions();
+  renderFoot();
+}
+
+// One item: a card for a question or a behavior. A disagree adds the reason box.
 function itemHtml(item, index) {
   const rating = state.ratings[item.key];
   const classes = `question ${index === state.selected ? "selected" : ""} ${rating ? `rated-${rating}` : ""}`;
   const why = rating === "disagree" ? whyBox(item.key) : "";
-  if (item.section === "failure_modes" && item.answer === "absent") {
-    return `
-      <li class="${classes} compact" data-index="${index}">
-        <div class="compact-row"><span class="compact-label">${esc(item.label)}</span>${rateButtons(rating, true)}</div>
-        ${why}
-      </li>`;
-  }
   const answers = Array.isArray(item.answer) ? item.answer : [item.answer];
   const intro = item.section === "submission" ? "Judge answered" : "Judge found it";
   return `
     <li class="${classes}" data-index="${index}">
       <h2>${esc(item.label)}</h2>
-      ${item.definition ? `<p class="definition">${esc(item.definition)}</p>` : ""}
       <div class="answer">
         <span class="answer-intro">${intro}</span>
         ${answers.map((answer) => `<span class="answer-value">${esc(answer)}</span>`).join("")}
@@ -126,14 +201,14 @@ function whyBox(key) {
     </label>`;
 }
 
-function rateButtons(rating, compact = false) {
+function rateButtons(rating) {
   const definitions = state.listing.rating_definitions;
   return `
-    <div class="rate ${compact ? "rate-compact" : ""}" role="radiogroup" aria-label="Your rating">
+    <div class="rate" role="radiogroup" aria-label="Your rating">
       ${RATINGS.map((key, n) => `
         <button type="button" role="radio" class="rate-${key}" data-rating="${key}"
           aria-checked="${rating === key}" data-tip="${esc(definitions[key])}">
-          ${compact ? "" : `<kbd>${n + 1}</kbd>`}${RATING_NAMES[key]}
+          <kbd>${n + 1}</kbd>${RATING_NAMES[key]}
         </button>`).join("")}
     </div>`;
 }
@@ -150,7 +225,7 @@ function currentReview() {
       .filter(([, rating]) => rating === "disagree")
       .map(([key]) => [key, (state.justifications[key] || "").trim()]),
   );
-  return { ratings: state.ratings, justifications };
+  return { ratings: state.ratings, justifications, suggested_behaviors: state.suggestions };
 }
 
 // Progress, the save button, and after saving, the way to the next task.
@@ -209,7 +284,11 @@ function sameReview(a, b) {
     const keys = new Set([...Object.keys(x || {}), ...Object.keys(y || {})]);
     return [...keys].every((key) => (x || {})[key] === (y || {})[key]);
   };
-  return same(a?.ratings, b?.ratings) && same(a?.justifications, b?.justifications);
+  // The server fills in absent suggestion fields as null, so compare in one shape.
+  const suggestions = (review) => JSON.stringify((review?.suggested_behaviors || []).map((s) => [
+    s.label ?? null, s.name ?? null, s.definition ?? null, s.steps || [], s.justification,
+  ]));
+  return same(a?.ratings, b?.ratings) && same(a?.justifications, b?.justifications) && suggestions(a) === suggestions(b);
 }
 
 // ---------- Drafts: an unsaved review lives in this browser until saved ----------
@@ -243,6 +322,7 @@ function readDraft(target) {
   return {
     ratings,
     justifications: Object.fromEntries(Object.keys(ratings).filter((key) => ratings[key] === "disagree").map((key) => [key, String(justifications[key] || "")])),
+    suggested_behaviors: Array.isArray(draft.suggested_behaviors) ? draft.suggested_behaviors : null,
   };
 }
 

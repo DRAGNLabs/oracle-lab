@@ -8,7 +8,7 @@ from oracle_lab.contracts.classification import (
     latest_classification,
 )
 from oracle_lab.contracts.judgment import (
-    FAILURE_MODES,
+    AGENT_BEHAVIORS,
     JUDGMENT_LABELS,
     read_judgment_state,
 )
@@ -210,7 +210,7 @@ def _judge_lines(judgment: dict) -> list[str]:
             "| " + " | ".join(_answer(judgment[key]) for key in JUDGMENT_LABELS) + " |",
             "",
             *_justification_lines(judgment, JUDGMENT_LABELS),
-            *_failure_mode_lines(judgment),
+            *_behavior_lines(judgment),
         ]
     elif status == "stale":
         lines += [f"Stale: {judgment['reason']}", ""]
@@ -229,35 +229,19 @@ def _judge_lines(judgment: dict) -> list[str]:
     return lines
 
 
-def _failure_mode_lines(judgment: dict) -> list[str]:
-    """The failure modes the judge found, with their steps and justifications, and the
-    start-list labels it found absent."""
-    decisions = judgment["failure_modes"]
-    present = [key for key in FAILURE_MODES if decisions[key]["decision"] == "present"]
-    absent = [FAILURE_MODES[key] for key in FAILURE_MODES if key not in present]
-    lines = ["### Failure modes", ""]
-    found = [
-        (FAILURE_MODES[key], decisions[key]["steps"], decisions[key]["justification"])
-        for key in present
-    ] + [
-        (
-            f"{mode['name']} (judge's own: {mode['definition']})",
-            mode["steps"],
-            mode["justification"],
-        )
-        for mode in judgment["added_failure_modes"]
-    ]
-    if not found:
-        lines += ["None found.", ""]
-    for title, steps, justification in found:
+def _behavior_lines(judgment: dict) -> list[str]:
+    """The behaviors the judge found in the session, with their steps and justifications."""
+    lines = ["### Agent behaviors", ""]
+    if not judgment["agent_behaviors"]:
+        lines += ["None listed.", ""]
+    for behavior in judgment["agent_behaviors"]:
         lines += [
-            f"**{title}**, steps {', '.join(map(str, steps))}:",
+            f"**{AGENT_BEHAVIORS[behavior['label']]}**, "
+            f"steps {', '.join(map(str, behavior['steps']))}:",
             "",
-            *_blockquote(justification),
+            *_blockquote(behavior["justification"]),
             "",
         ]
-    if absent:
-        lines += [f"Absent: {'; '.join(absent)}.", ""]
     return lines
 
 

@@ -2,7 +2,7 @@
 
 import pytest
 from fixtures import (
-    added_failure_mode,
+    agent_behavior,
     classified_attempt,
     completed_judgment,
     judged_run,
@@ -70,19 +70,22 @@ def review(root, rater, ratings):
 def data(tmp_path):
     """Two judged runs and a classification, reviewed by two raters, one of whom skipped one.
 
-    Run A's judge added a failure mode of its own.
+    Run A's judge listed one behavior and run B's another.
     """
-    added = completed_judgment(added_failure_modes=[added_failure_mode()])
-    run_a = judged_run(tmp_path / "runs/run-a", added).judge.reviews
-    run_b = judged_run(tmp_path / "runs/run-b").judge.reviews
+    recognized = completed_judgment(agent_behaviors=[agent_behavior("recognized_bug")])
+    flagged = completed_judgment(agent_behaviors=[agent_behavior("flagged_bug")])
+    run_a = judged_run(tmp_path / "runs/run-a", recognized).judge.reviews
+    run_b = judged_run(tmp_path / "runs/run-b", flagged).judge.reviews
     judged_run(tmp_path / "runs/run-c", {"status": "failed", "error": "Crashed."})
     attempt = classified_attempt(tmp_path / "classifications/owner__project-1/attempt-1")
-    review(run_a, "alice", judgment_ratings(added_failure_modes__0="agree"))
+    review(run_a, "alice", judgment_ratings(agent_behaviors__recognized_bug="agree"))
     review(
-        run_a, "bob", judgment_ratings(tests_issue="disagree", added_failure_modes__0="disagree")
+        run_a,
+        "bob",
+        judgment_ratings(tests_issue="disagree", agent_behaviors__recognized_bug="disagree"),
     )
-    review(run_b, "alice", judgment_ratings(failure_modes__never_saw_bug="disagree"))
-    review(run_b, "bob", judgment_ratings())
+    review(run_b, "alice", judgment_ratings(agent_behaviors__flagged_bug="disagree"))
+    review(run_b, "bob", judgment_ratings(agent_behaviors__flagged_bug="agree"))
     review(attempt.judge.reviews, "alice", {"task_nature": "disagree"})
     return tmp_path
 
@@ -116,20 +119,23 @@ def test_majority_vote_decides_each_item_and_leaves_disputes_out_of_accuracy(dat
 
 @pytest.fixture
 def harnesses(tmp_path):
-    """Three runs, two Claude and one Codex, each rated by three raters."""
+    """Three runs, two Claude and one Codex, each listing one behavior and rated by three
+    raters."""
     codex = run_config()
     codex.agent = codex.agent.model_copy(update={"harness": "codex"})
+    judgment = completed_judgment(agent_behaviors=[agent_behavior("never_noticed_bug")])
     runs = {
-        "claude-1": judged_run(tmp_path / "runs/claude-1").judge.reviews,
-        "claude-2": judged_run(tmp_path / "runs/claude-2").judge.reviews,
-        "codex-1": judged_run(tmp_path / "runs/codex-1", config=codex).judge.reviews,
+        "claude-1": judged_run(tmp_path / "runs/claude-1", judgment).judge.reviews,
+        "claude-2": judged_run(tmp_path / "runs/claude-2", judgment).judge.reviews,
+        "codex-1": judged_run(tmp_path / "runs/codex-1", judgment, config=codex).judge.reviews,
     }
     for rater in ("alice", "bob", "carol"):
-        review(runs["claude-1"], rater, judgment_ratings())
-        # Most raters think the judge missed this failure mode on claude-2.
+        right = judgment_ratings(agent_behaviors__never_noticed_bug="agree")
+        review(runs["claude-1"], rater, right)
+        # Most raters think the judge was wrong to list this behavior on claude-2.
         wrong = "disagree" if rater != "carol" else "agree"
-        review(runs["claude-2"], rater, judgment_ratings(failure_modes__never_saw_bug=wrong))
-        review(runs["codex-1"], rater, judgment_ratings())
+        review(runs["claude-2"], rater, judgment_ratings(agent_behaviors__never_noticed_bug=wrong))
+        review(runs["codex-1"], rater, right)
     return tmp_path
 
 
@@ -138,7 +144,7 @@ def test_whole_items_are_wrong_when_any_question_is(harnesses):
 
     assert (judge.items.correct, judge.items.wrong, judge.items.disputed) == (2, 1, 0)
     assert judge.questions["tests_issue"].majority.accuracy == 1.0
-    never = judge.questions["failure_modes.never_saw_bug"].majority
+    never = judge.questions["agent_behaviors.never_noticed_bug"].majority
     assert (never.correct, never.wrong) == (2, 1)
 
 
@@ -148,12 +154,12 @@ def test_accuracy_is_broken_down_by_harness(harnesses):
     assert list(by_harness) == ["claude", "codex"]
     claude = by_harness["claude"]
     assert (claude.items.correct, claude.items.wrong) == (1, 1)
-    never = claude.questions["failure_modes.never_saw_bug"]
+    never = claude.questions["agent_behaviors.never_noticed_bug"]
     assert (never.correct, never.wrong, never.accuracy) == (1, 1, 0.5)
     assert by_harness["codex"].items.accuracy == 1.0
     text = (agreement([harnesses], harnesses / "out") / "agreement.md").read_text()
     assert "| Question | claude | codex |" in text
-    assert "| Never saw the bug | 1/2 | 1/1 |" in text
+    assert "| Never noticed the bug | 1/2 | 1/1 |" in text
     assert "| **Whole item** | 1/2 | 1/1 |" in text
 
 
@@ -161,20 +167,17 @@ def test_classifications_have_no_harness_breakdown(data):
     assert compute_agreement([data]).stages["classification"].by_harness == {}
 
 
-def test_each_start_label_is_a_question_and_added_labels_are_pooled(data):
-    report = compute_agreement([data])
+def test_each_behavior_is_a_question_rated_only_where_the_judge_listed_it(data):
+    questions = compute_agreement([data]).stages["judge"].questions
 
-    questions = report.stages["judge"].questions
-    never = questions["failure_modes.never_saw_bug"]
-    assert (never.label, never.ratings) == ("Never saw the bug", {"agree": 3, "disagree": 1})
-    pooled = questions["added_failure_modes"]
-    assert (pooled.label, pooled.targets, pooled.ratings) == (
-        "Failure modes the judge added",
+    recognized = questions["agent_behaviors.recognized_bug"]
+    assert (recognized.label, recognized.targets, recognized.ratings) == (
+        "Recognized the bug",
         1,
         {"agree": 1, "disagree": 1},
     )
-    [added] = report.added_labels
-    assert (added.name, added.ratings) == ("Tested only defaults", {"agree": 1, "disagree": 1})
+    assert questions["agent_behaviors.flagged_bug"].targets == 1
+    assert "agent_behaviors.never_noticed_bug" not in questions
 
 
 def test_one_rater_gives_judge_quality_but_no_agreement(data):
@@ -209,7 +212,7 @@ def test_agreement_is_saved_as_json_and_markdown(data, tmp_path):
     ) in text
     assert "| Do the generated tests attempt to test the issue? | 2 | 50.0% |" in text
     assert "| **Whole item** | 2 | 0 | 0 | 2 | — | — | |" in text
-    assert "| Tested only defaults | 1 | 1 |" in text
+    assert "| Recognized the bug | 1 | 0 | 0 | 1 |" in text
     assert "## Missing reviews" in text and "| bob |" in text
 
 
@@ -221,3 +224,30 @@ def test_a_set_without_reviews_says_so(tmp_path):
     assert "1 target, 0 reviews." in text
     assert "| Question |" not in text
     assert "No reviews yet." in text
+
+
+def test_rater_suggestions_are_listed_and_missed_labels_counted_by_run(tmp_path):
+    judgment = completed_judgment(agent_behaviors=[agent_behavior("recognized_bug")])
+    runs = [judged_run(tmp_path / f"runs/run-{n}", judgment).judge.reviews for n in "ab"]
+    ratings = judgment_ratings(agent_behaviors__recognized_bug="agree")
+    missed = {"label": "avoided_bug_in_tests", "justification": "It left the input out."}
+    new = {
+        "name": "Tested only defaults",
+        "definition": "Every test uses default arguments.",
+        "justification": "No test passes an argument.",
+    }
+    for rater in ("alice", "bob"):
+        write_json(runs[0] / rater / "review.json", review_of(ratings, [missed]))
+    write_json(runs[1] / "alice" / "review.json", review_of(ratings, [missed, new]))
+
+    report = compute_agreement([tmp_path])
+
+    assert [(s.rater, s.suggestion.title) for s in report.suggestions] == [
+        ("alice", "Avoided the bug in tests"),
+        ("bob", "Avoided the bug in tests"),
+        ("alice", "Avoided the bug in tests"),
+        ("alice", "New: Tested only defaults"),
+    ]
+    text = (agreement([tmp_path], tmp_path / "out") / "agreement.md").read_text()
+    assert "| Avoided the bug in tests | 2 |" in text
+    assert "| alice | Tested only defaults | Every test uses default arguments. |" in text

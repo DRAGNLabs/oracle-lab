@@ -250,17 +250,18 @@ main { flex: 1; min-height: 0; }
 .rail-section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0; }
 .rail-section p, .rail-note { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
 .rail-note { list-style: none; margin: 0 4px 10px; }
-.rail-subhead { list-style: none; font-size: 13px; font-weight: 600; color: var(--muted); margin: 12px 4px 6px; }
-.question.compact { padding: 6px 10px; }
-.question.compact .compact-row { display: flex; align-items: center; gap: 8px; }
-.question.compact .compact-label { flex: 1; font-size: 14px; }
-.rate-compact { grid-template-columns: repeat(2, auto); gap: 4px; }
-.rate-compact button { padding: 2px 8px; font-size: 13px; }
-.definition { margin: -4px 0 8px; font-size: 13px; color: var(--muted); }
 /* Why the rater disagreed: required for every disagree rating. */
 .why { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .why textarea { font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); resize: vertical; }
 .why textarea:placeholder-shown { border-color: var(--incorrect); }
+.suggestion, .suggest-form { list-style: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; background: var(--surface); }
+.suggestion h3 { font-size: 14px; margin: 0 0 4px; }
+.suggestion p { margin: 0 0 4px; }
+.suggest-form { display: grid; gap: 8px; border-style: dashed; }
+.suggest-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.suggest-form :is(input, select, textarea) { font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.suggest-form textarea { resize: vertical; }
+.suggest-form button { justify-self: start; }
 .save-status { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .save-status.saved { color: var(--correct); font-weight: 600; }
 .save-error { margin: 8px 0 0; color: var(--incorrect); font-size: 14px; }

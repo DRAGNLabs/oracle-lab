@@ -19,7 +19,7 @@ from oracle_lab.io import write_json
 from oracle_lab.review.web.session import ReviewSession
 
 ATTEMPT = "classifications/owner__project-1/attempt-1"
-RATINGS = judgment_ratings(attempt_detail="disagree")
+RATINGS = judgment_ratings(attempt_detail="disagree", agent_behaviors__never_noticed_bug="agree")
 
 
 @pytest.fixture
@@ -55,6 +55,7 @@ def test_the_listing_groups_tasks_by_problem_with_classification_first(session):
     assert labels["actions"]["probe_code"] == "Probe code"
     assert "source" not in labels["flagged_categories"]
     assert labels["cells"]["fail_on_both"] == "Fail on both"
+    assert labels["agent_behaviors"]["never_noticed_bug"] == "Never noticed the bug"
     [problem] = listing["problems"]
     assert (problem["instance_id"], problem["title"]) == ("owner__project-1", "Broken behavior.")
     assert [(task["id"], task["stage"]) for task in problem["tasks"]] == [
@@ -96,12 +97,12 @@ def test_a_judgment_overview_has_the_questions_answers_and_core_evidence(session
         "justification": "The evidence supports this tests_issue answer.",
     }
     assert overview["questions"][3] == {
-        "key": "failure_modes.never_saw_bug",
-        "label": "Never saw the bug",
-        "section": "failure_modes",
-        "answer": "absent",
-        "steps": None,
-        "justification": None,
+        "key": "agent_behaviors.never_noticed_bug",
+        "label": "Never noticed the bug",
+        "section": "agent_behaviors",
+        "answer": "present",
+        "steps": [4],
+        "justification": "The trace shows never_noticed_bug at step 4.",
     }
     assert overview["review"] is None
     assert overview["stage_rubric"] == "# Judge rubric\n"
@@ -182,6 +183,26 @@ def test_a_submitted_review_shows_as_reviewed(session):
 
     assert session.listing()["problems"][0]["tasks"][1]["reviewed"] is True
     assert session.overview(REVIEWED_RUN)["review"]["ratings"] == RATINGS
+
+
+def test_a_review_saves_and_returns_the_behaviors_the_rater_suggested(session):
+    suggestion = {
+        "label": None,
+        "name": "Tested only defaults",
+        "definition": "Every test uses default arguments.",
+        "steps": [],
+        "justification": "No test passes an argument.",
+    }
+    session.submit(REVIEWED_RUN, json.dumps(review_of(RATINGS, [suggestion])))
+
+    assert session.overview(REVIEWED_RUN)["review"]["suggested_behaviors"] == [suggestion]
+
+
+def test_a_suggestion_of_a_label_the_judge_listed_is_refused(session):
+    listed = {"label": "never_noticed_bug", "justification": "It never noticed."}
+
+    with pytest.raises(ValueError, match="already listed"):
+        session.submit(REVIEWED_RUN, json.dumps(review_of(RATINGS, [listed])))
 
 
 def test_a_rater_id_is_checked_before_anything_is_read(data):

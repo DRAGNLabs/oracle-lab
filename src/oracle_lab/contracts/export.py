@@ -6,8 +6,6 @@ from these fields, so a table and its documentation cannot drift apart.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from oracle_lab.contracts.base import ArtifactModel
 
 
@@ -83,19 +81,17 @@ class JudgmentRow(ArtifactModel):
     error: str | None  # why an unsuccessful, skipped, or stale judgment has no answer
 
 
-class FailureModeRow(ArtifactModel):
-    """One failure mode the judge decided for a run: every start-list label, and each
-    label it added. `item` is the key raters rated it under in `reviews`."""
+class AgentBehaviorRow(ArtifactModel):
+    """One behavior the judge listed for a run. `item` is the key raters rated it under
+    in `reviews`. A behavior the judge did not list has no row."""
 
     run_id: str
     instance_id: str
     item: str
-    source: Literal["start_list", "judge_added"]
-    name: str
-    definition: str | None  # only an added label carries its own
-    present: bool
+    label: str
+    title: str
     steps: list[int]
-    justification: str | None
+    justification: str
 
 
 class TraceStepRow(ArtifactModel):
@@ -128,6 +124,7 @@ class ClassificationRow(ArtifactModel):
     defect_mechanisms: list[str] | None
     primary_assertion_target: str | None
     required_test_setup: str | None
+    subjectivity: str | None
     oracle_kind: str | None
     oracle_source: str | None
     required_test_scope: str | None
@@ -136,6 +133,7 @@ class ClassificationRow(ArtifactModel):
     defect_mechanisms_justification: str | None
     primary_assertion_target_justification: str | None
     required_test_setup_justification: str | None
+    subjectivity_justification: str | None
     oracle_kind_justification: str | None
     oracle_source_justification: str | None
     required_test_scope_justification: str | None
@@ -158,14 +156,29 @@ class ReviewRow(ArtifactModel):
     stage_rubric_sha256: str
 
 
+class SuggestedBehaviorRow(ArtifactModel):
+    """One behavior a rater suggested the judge missed on one run: an existing `label`,
+    or a new one with its `name` and `definition`."""
+
+    target_id: str  # the run ID
+    instance_id: str
+    rater: str
+    label: str | None
+    name: str | None
+    definition: str | None
+    steps: list[int]
+    justification: str
+
+
 TABLES: dict[str, type[ArtifactModel]] = {
     "runs": RunRow,
     "tests": GeneratedTestRow,
     "judgments": JudgmentRow,
-    "failure_modes": FailureModeRow,
+    "agent_behaviors": AgentBehaviorRow,
     "trace_steps": TraceStepRow,
     "classifications": ClassificationRow,
     "reviews": ReviewRow,
+    "suggested_behaviors": SuggestedBehaviorRow,
 }
 
 

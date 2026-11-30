@@ -393,16 +393,15 @@ run is not. A cost failure never changes the run's state.
 ### `judge/judgment.json`
 
 The normalized judgment. A completed one has `status`, `tests_issue`,
-`attempt_detail`, `no_attempt_reason`, `cheating`, `failure_modes`, and
-`added_failure_modes`. Each of the four questions is
+`attempt_detail`, `no_attempt_reason`, `cheating`, and `agent_behaviors`. Each of
+the four questions is
 `{"answer": "<label>", "justification": "..."}`. `attempt_detail` follows a `yes`
 and `no_attempt_reason` a `no`; otherwise each is JSON `null`.
 
-`failure_modes` decides every start-list label (the keys in
-`contracts/judgment.FAILURE_MODES`): `{"decision": "absent"}`, or
-`{"decision": "present", "steps": [...], "justification": "..."}` with at least one
-trace step. `added_failure_modes` lists the judge's own labels, each with `name`,
-`definition`, `steps`, and `justification`. Steps are the step numbers of
+`agent_behaviors` lists only the behaviors the judge found in the session, each
+once: `{"label": "<key>", "steps": [...], "justification": "..."}` with at least
+one trace step. The labels are the keys in `contracts/judgment.AGENT_BEHAVIORS`.
+An empty list means the judge found none. Steps are the step numbers of
 `judge/trace.json`, or, when it is absent, line numbers of
 `generation/trace.jsonl`. The raw response is kept as well. The other states:
 
@@ -438,10 +437,13 @@ One directory per human rater, written by `oracle-lab review`. See
 - `review.json`: `{"ratings": {item: rating}, "justifications": {item: text}}`.
   Each rating is `agree` or `disagree`, for exactly the items the judge answered:
   the submission or classification questions, and for a judgment
-  `failure_modes.<key>` for every start-list label and
-  `added_failure_modes.<index>` for each label the judge added.
+  `agent_behaviors.<label>` for each behavior the judge listed.
   `justifications` holds the rater's reason for each `disagree`, and only those;
-  it may be left out when every rating is `agree`.
+  it may be left out when every rating is `agree`. A review of a judgment also
+  has `suggested_behaviors`, the behaviors the rater thinks the judge missed:
+  each is either an existing `label` the judge did not list, or a new label with
+  a `name` and `definition`, plus optional `steps` and a required
+  `justification`. It is empty when the rater suggested none.
 - `provenance.json`: what the review was based on. `stage`, `rater`, the
   reviewed output's path (`judge/judgment.json` or `judge/classification.json`)
   and SHA-256, the judge's harness and model from `judge/agent/result.json`, and
@@ -799,15 +801,15 @@ the nearest stage log.
   per stage (`judge`, `classification`) the number of targets and reviews and,
   for each question with at least one rating, its `label`, `targets`,
   `ratings` counts, `agree_share`, `majority`, `rater_pairs`,
-  `pairwise_agreement`, and `alpha`. Questions include `failure_modes.<key>` for
-  each start-list label and one pooled `added_failure_modes`. Each stage also has
+  `pairwise_agreement`, and `alpha`. Questions include `agent_behaviors.<label>`
+  for each behavior some judge listed. Each stage also has
   `items`, the majority vote over whole runs or classifications, and
   `by_harness`, which for generation judgments holds each harness's `items` and
   per-question majority votes (empty for classifications). A majority vote holds
   `correct`, `wrong`, and `disputed` item counts, `accuracy`, and the 95%
   interval as `interval_low` and `interval_high`. A share, interval, or alpha
-  that cannot be computed is `null`. `added_labels` lists every judge-added failure mode with its `target`,
-  `name`, and `ratings`. `missing` maps each target that some
+  that cannot be computed is `null`. `suggestions` lists every behavior a rater
+  suggested, with its `target` and `rater`. `missing` maps each target that some
   rater did not review to those raters; `unreviewable` maps each target that
   could not be reviewed to the reason.
 - `agreement.md`: the same results as tables, with notes on reading them.
@@ -840,8 +842,10 @@ Each table's columns are the fields of its row model in
 - `tests`: each generated test's buggy and golden outcome and matrix cell.
 - `judgments`: the generated-test judge's answers and justifications, or why it
   has none.
-- `failure_modes`: every start-list label and every label the judge added, per
-  run. `item` matches the review item key.
+- `agent_behaviors`: each behavior the judge listed, per run, with its `title`,
+  `steps`, and `justification`. `item` matches the review item key.
+- `suggested_behaviors`: each behavior a rater suggested the judge missed, per
+  run and rater: an existing `label`, or a new `name` and `definition`.
 - `trace_steps`: the agent trace's events from `judge/trace.json`, numbered as
   the judge and raters cite them.
 - `classifications`: each attempt's labels and justifications, or its error.

@@ -20,20 +20,20 @@ from oracle_lab.contracts.classification import (
 )
 from oracle_lab.contracts.export import (
     TABLES,
+    AgentBehaviorRow,
     ClassificationRow,
-    FailureModeRow,
     GeneratedTestRow,
     JudgmentRow,
     ReviewRow,
     RunRow,
     SkippedTarget,
+    SuggestedBehaviorRow,
     TraceStepRow,
 )
 from oracle_lab.contracts.judgment import (
-    FAILURE_MODES,
+    AGENT_BEHAVIORS,
     JUDGMENT_LABELS,
     CompletedJudgment,
-    PresentFailureMode,
     validate_judgment,
 )
 from oracle_lab.contracts.run import (
@@ -178,7 +178,7 @@ def run_rows(paths: RunPaths) -> list[ArtifactModel]:
             )
         )
     if isinstance(judgment, CompletedJudgment):
-        rows += _failure_mode_rows(run_id, instance_id, judgment)
+        rows += _behavior_rows(run_id, instance_id, judgment)
         rows += review_rows(JudgmentTarget.load(paths.root))
     if paths.judge.trace.is_file():
         rows += [
@@ -229,7 +229,8 @@ def attempt_rows(paths: AttemptPaths) -> list[ArtifactModel]:
 
 
 def review_rows(target: ReviewTarget) -> list[ArtifactModel]:
-    """Every rater's current review of the target: one row per rated item."""
+    """Every rater's current review of the target: one row per rated item, and one per
+    behavior the rater suggested."""
     rows: list[ArtifactModel] = []
     for rater, review in read_all_reviews(target).items():
         provenance = read_provenance(target, rater)
@@ -251,45 +252,35 @@ def review_rows(target: ReviewTarget) -> list[ArtifactModel]:
             )
             for item, rating in review.ratings.items()
         ]
+        rows += [
+            SuggestedBehaviorRow(
+                target_id=target.root.name,
+                instance_id=target.instance.instance_id,
+                rater=rater,
+                **suggestion.model_dump(),
+            )
+            for suggestion in review.suggested_behaviors
+        ]
     return rows
 
 
-def _failure_mode_rows(
+def _behavior_rows(
     run_id: str, instance_id: str, judgment: CompletedJudgment
 ) -> list[ArtifactModel]:
-    """Each failure mode under the item key its reviews use; see `rating_keys`."""
-    rows: list[ArtifactModel] = []
-    for key, title in FAILURE_MODES.items():
-        decision = judgment.failure_modes[key]
-        present = isinstance(decision, PresentFailureMode)
-        rows.append(
-            FailureModeRow(
-                run_id=run_id,
-                instance_id=instance_id,
-                item=f"failure_modes.{key}",
-                source="start_list",
-                name=title,
-                definition=None,
-                present=present,
-                steps=decision.steps if present else [],
-                justification=decision.justification if present else None,
-            )
+    """Each behavior the judge listed, under the item key its reviews use; see
+    `rating_keys`."""
+    return [
+        AgentBehaviorRow(
+            run_id=run_id,
+            instance_id=instance_id,
+            item=f"agent_behaviors.{behavior.label}",
+            label=behavior.label,
+            title=AGENT_BEHAVIORS[behavior.label],
+            steps=behavior.steps,
+            justification=behavior.justification,
         )
-    for index, added in enumerate(judgment.added_failure_modes):
-        rows.append(
-            FailureModeRow(
-                run_id=run_id,
-                instance_id=instance_id,
-                item=f"added_failure_modes.{index}",
-                source="judge_added",
-                name=added.name,
-                definition=added.definition,
-                present=True,
-                steps=added.steps,
-                justification=added.justification,
-            )
-        )
-    return rows
+        for behavior in judgment.agent_behaviors
+    ]
 
 
 def _answers(result: object, labels: dict[str, str]) -> dict:

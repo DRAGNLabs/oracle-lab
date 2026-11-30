@@ -10,6 +10,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import Field, model_validator
 
 from oracle_lab.contracts.base import Sha256, StrictModel
+from oracle_lab.contracts.judgment import AGENT_BEHAVIORS, AgentBehaviorKey
 
 # The two LLM judges a review can rate: the generated-test judge and the classifier.
 Stage = Literal["judge", "classification"]
@@ -33,18 +34,49 @@ def require_rater(rater: str) -> str:
     return rater
 
 
+Reason = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class SuggestedBehavior(StrictModel):
+    """A behavior a rater thinks the judge missed: one of the judge's labels that it
+    did not list, or a new one the rater names and defines. A reason is required and
+    trace steps are optional."""
+
+    label: AgentBehaviorKey | None = None
+    name: Annotated[str, Field(min_length=1, max_length=80)] | None = None
+    definition: Annotated[str, Field(min_length=1, max_length=300)] | None = None
+    steps: list[Annotated[int, Field(ge=0)]] = Field(default_factory=list)
+    justification: Reason
+
+    @model_validator(mode="after")
+    def existing_or_new(self) -> SuggestedBehavior:
+        if self.label is not None and (self.name is not None or self.definition is not None):
+            raise ValueError("A suggested existing label takes no name or definition")
+        if self.label is None and (self.name is None or self.definition is None):
+            raise ValueError("A suggested new label needs both a name and a definition")
+        texts = [self.name, self.definition, self.justification]
+        if any(text is not None and not text.strip() for text in texts):
+            raise ValueError("A suggestion's name, definition, and reason must not be blank")
+        return self
+
+    @property
+    def title(self) -> str:
+        """What reports call it: an existing label's title, or the rater's name."""
+        return AGENT_BEHAVIORS[self.label] if self.label else f"New: {self.name}"
+
+
 class Review(StrictModel):
     """One rating for each item the LLM judge answered, and why the rater disagreed.
 
     Items are the target's `rating_keys()`: submission or classification questions,
-    and for a judgment `failure_modes.<key>` and `added_failure_modes.<index>`.
-    Every disagree rating carries a justification, and nothing else does.
+    and for a judgment `agent_behaviors.<label>` for each behavior it listed.
+    Every disagree rating carries a justification, and nothing else does. A review of
+    a judgment may also suggest behaviors the judge missed.
     """
 
     ratings: dict[str, Rating]
-    justifications: dict[str, Annotated[str, Field(min_length=1, max_length=2000)]] = Field(
-        default_factory=dict
-    )
+    justifications: dict[str, Reason] = Field(default_factory=dict)
+    suggested_behaviors: list[SuggestedBehavior] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def disagreements_are_justified(self) -> Review:
@@ -73,8 +105,12 @@ class ReviewProvenance(StrictModel):
     workspace_spec_sha256: Sha256
 
 
-def parse_review(raw: str, items: Collection[str]) -> Review:
-    """Validate submitted ratings against the items the LLM judge answered."""
+def parse_review(raw: str, items: Collection[str], stage: Stage) -> Review:
+    """Validate submitted ratings against the items the LLM judge answered.
+
+    Suggested behaviors belong only to a judgment. An existing label may be suggested
+    once, and only when the judge did not list it.
+    """
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as error:
@@ -86,6 +122,15 @@ def parse_review(raw: str, items: Collection[str]) -> Review:
             f"ratings must cover exactly the items the judge answered {sorted(items)}, "
             f"not {sorted(review.ratings)}"
         )
+    suggested = review.suggested_behaviors
+    if suggested and stage != "judge":
+        raise ValueError("Only a review of a generation judgment can suggest behaviors")
+    listed = {item.partition(".")[2] for item in items if item.startswith("agent_behaviors.")}
+    labels = [behavior.label for behavior in suggested if behavior.label]
+    if repeated := sorted({label for label in labels if labels.count(label) > 1}):
+        raise ValueError(f"A suggested label appears more than once: {repeated}")
+    if already := sorted(listed.intersection(labels)):
+        raise ValueError(f"The judge already listed {already}; rate it instead")
     return review
 
 
@@ -138,12 +183,12 @@ class StageAgreement(StrictModel):
     by_harness: dict[str, HarnessAccuracy]
 
 
-class AddedLabelRatings(StrictModel):
-    """One failure mode a judge added to one run, and how raters rated it."""
+class RaterSuggestion(StrictModel):
+    """One behavior a rater suggested for one run."""
 
     target: str
-    name: str
-    ratings: dict[Rating, int]
+    rater: str
+    suggestion: SuggestedBehavior
 
 
 class AgreementReport(StrictModel):
@@ -153,8 +198,8 @@ class AgreementReport(StrictModel):
     inputs: list[str]
     raters: list[str]
     stages: dict[Stage, StageAgreement]
-    # Every failure mode a judge added, with its ratings, by target.
-    added_labels: list[AddedLabelRatings]
+    # Every behavior a rater suggested, by target and rater.
+    suggestions: list[RaterSuggestion]
     # Each target some raters did not review, and those raters.
     missing: dict[str, list[str]]
     # Each target that could not be reviewed, and why.

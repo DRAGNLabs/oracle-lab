@@ -10,7 +10,7 @@ from fixtures import REVIEWED_RUN, judgment_ratings, review_of, review_set, upst
 from oracle_lab.review.web.server import ReviewServer
 from oracle_lab.review.web.session import ReviewSession
 
-RATINGS = judgment_ratings(attempt_detail="disagree")
+RATINGS = judgment_ratings(attempt_detail="disagree", agent_behaviors__never_noticed_bug="agree")
 
 
 @pytest.fixture

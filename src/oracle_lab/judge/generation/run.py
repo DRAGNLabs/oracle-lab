@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+from pathlib import Path
 
 from docker import DockerClient
 from docker.errors import DockerException
@@ -31,9 +32,11 @@ from oracle_lab.judge.generation.workspace import build_judge_workspace
 from oracle_lab.paths import RunPaths
 
 
-def judge(config: RunConfig, paths: RunPaths) -> JudgmentResult:
+def judge(config: RunConfig, paths: RunPaths, rubric: Path | None = None) -> JudgmentResult:
     """Judge one completed run without repeating generation or evaluation.
 
+    With `rubric`, the run's frozen rubric is replaced by that file for this and later
+    passes, and the old one is archived with the previous attempt it produced.
     Rendering belongs to the caller, so this stage never depends on the report.
     """
     require_credential(config.require_judge())
@@ -46,6 +49,8 @@ def judge(config: RunConfig, paths: RunPaths) -> JudgmentResult:
         ],
         "Judge inputs",
     )
+    # Read now, so a bad path fails before anything is moved.
+    new_rubric = rubric.read_bytes() if rubric is not None else None
     image = read_json(paths.runtime)["image"]
     instance = read_instance_record(paths.instance)
     evaluation = read_evaluation_result(paths.results)
@@ -55,7 +60,7 @@ def judge(config: RunConfig, paths: RunPaths) -> JudgmentResult:
         raise ValueError("Cannot judge a submission with no generated tests")
     with docker_client() as client:
         require_saved_image(client, image, "judging")
-        judgment = judge_stage(client, config, paths, image, instance, manifest)
+        judgment = judge_stage(client, config, paths, image, instance, manifest, new_rubric)
 
     if paths.status.is_file():
         status = read_status(paths.status)
@@ -74,17 +79,29 @@ def judge_stage(
     image: str,
     instance: InstanceRecord,
     manifest: SubmissionManifest,
+    new_rubric: bytes | None = None,
 ) -> JudgmentResult:
-    """Build the workspace, run one judge turn, and always save a judgment either way."""
+    """Build the workspace, run one judge turn, and always save a judgment either way.
+
+    With `new_rubric`, the frozen rubric is archived with the previous attempt and
+    replaced; otherwise it stays put.
+    """
     # Built before anything is moved, so a bad harness pin fails without destroying
     # the previous attempt. The failure handler needs it to record provenance.
     request = turn_request(
         config, config.require_judge(), paths.judge.prompt, JUDGE_ROOT, paths.judge.agent
     )
     try:
-        # Move a previous attempt aside. The frozen rubric stays put.
-        previous = [path for path in paths.judge.root.iterdir() if path != paths.judge.rubric]
+        # Move a previous attempt aside. The frozen rubric goes with it only when it is
+        # replaced, so every archived judgment keeps the rubric that produced it.
+        previous = [
+            path
+            for path in paths.judge.root.iterdir()
+            if new_rubric is not None or path != paths.judge.rubric
+        ]
         archive_files(previous, paths.judge.history)
+        if new_rubric is not None:
+            paths.judge.rubric.write_bytes(new_rubric)
 
         # The rubric is the whole prompt.
         paths.judge.prompt.write_text(paths.judge.rubric.read_text())

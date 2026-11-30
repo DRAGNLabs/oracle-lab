@@ -22,7 +22,7 @@ def save_review(target: ReviewTarget, rater: str, raw: str) -> Review:
     A rater's earlier review of the same target moves to `reviews-history/` first.
     """
     directory = target.judge.reviews / require_rater(rater)
-    review = parse_review(raw, target.rating_keys())
+    review = parse_review(raw, target.rating_keys(), target.stage)
     provenance = _provenance(target, rater)
     if directory.exists():
         history = target.judge.review_history / rater / utc_stamp()

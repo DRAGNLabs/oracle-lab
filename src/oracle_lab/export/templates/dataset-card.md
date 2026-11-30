@@ -17,7 +17,7 @@ $tables
 
 Load one table with `datasets.load_dataset("<this repository>", "<table>")`.
 Rows join on `run_id`, `attempt_id`, or `target_id`, and on `instance_id`. A
-review's `item` matches a `failure_modes` row's `item`, or names a judgment or
+review's `item` matches an `agent_behaviors` row's `item`, or names a judgment or
 classification column.
 
 ## Raw files

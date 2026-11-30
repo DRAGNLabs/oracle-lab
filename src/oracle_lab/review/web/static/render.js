@@ -134,11 +134,18 @@ export function parseDiff(patch) {
   let newLine = 0;
   for (const line of (patch || "").split("\n")) {
     if (line.startsWith("diff --git ")) {
-      file = { oldPath: null, newPath: null, hunks: [] };
+      // The paths start from this line, so a file with no `---`/`+++` lines, such as
+      // an empty file added or deleted, still has them.
+      const paths = line.match(/^diff --git a\/(.+) b\/(.+)$/);
+      file = { oldPath: paths?.[1] ?? null, newPath: paths?.[2] ?? null, hunks: [] };
       files.push(file);
       hunk = null;
     } else if (!file) {
       continue;
+    } else if (!hunk && line.startsWith("new file mode")) {
+      file.oldPath = null;
+    } else if (!hunk && line.startsWith("deleted file mode")) {
+      file.newPath = null;
     } else if (!hunk && line.startsWith("--- ")) {
       file.oldPath = diffPath(line.slice(4), "a/");
     } else if (!hunk && line.startsWith("+++ ")) {

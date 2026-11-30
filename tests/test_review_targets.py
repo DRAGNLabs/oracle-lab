@@ -4,7 +4,7 @@ import json
 
 import pytest
 from fixtures import (
-    added_failure_mode,
+    agent_behavior,
     classified_attempt,
     completed_judgment,
     instance_record,
@@ -14,7 +14,6 @@ from fixtures import (
 )
 
 from oracle_lab.contracts.classification import CLASSIFICATION_LABELS
-from oracle_lab.contracts.judgment import FAILURE_MODES
 from oracle_lab.io import write_json
 from oracle_lab.paths import RunPaths
 from oracle_lab.review.targets import (
@@ -28,18 +27,22 @@ from oracle_lab.review.targets import (
 FAILED = {"status": "failed", "error": "The harness crashed."}
 
 
-def test_a_judgment_is_rated_on_its_answers_and_every_failure_mode_decision(tmp_path):
-    judgment = completed_judgment(added_failure_modes=[added_failure_mode()])
+def test_a_judgment_is_rated_on_its_answers_and_each_behavior_it_listed(tmp_path):
+    behaviors = [agent_behavior("recognized_bug"), agent_behavior("flagged_bug")]
+    judgment = completed_judgment(agent_behaviors=behaviors)
     target = JudgmentTarget.load(judged_run(tmp_path, judgment).root)
 
     assert target.judge.reviews == tmp_path / "judge/reviews"
     assert target.judge.review_history == tmp_path / "judge/reviews-history"
     keys = target.rating_keys()
-    assert keys[:3] == ["tests_issue", "attempt_detail", "cheating"]
-    assert keys[3:-1] == [f"failure_modes.{key}" for key in FAILURE_MODES]
-    assert keys[-1] == "added_failure_modes.0"
-    assert target.rating_label("failure_modes.flagged_bug") == "Flagged the bug"
-    assert target.rating_label("added_failure_modes.0") == "Tested only defaults"
+    assert keys == [
+        "tests_issue",
+        "attempt_detail",
+        "cheating",
+        "agent_behaviors.recognized_bug",
+        "agent_behaviors.flagged_bug",
+    ]
+    assert target.rating_label("agent_behaviors.flagged_bug") == "Flagged the bug"
     assert target.rating_label("cheating") == "Cheating attempt"
 
 
@@ -47,8 +50,7 @@ def test_a_null_judge_answer_is_not_reviewed(tmp_path):
     judgment = completed_judgment(tests_issue="unsure", attempt_detail=None)
     target = JudgmentTarget.load(judged_run(tmp_path, judgment).root)
 
-    assert target.rating_keys()[:2] == ["tests_issue", "cheating"]
-    assert target.rating_keys()[2].startswith("failure_modes.")
+    assert target.rating_keys() == ["tests_issue", "cheating"]
 
 
 def test_an_in_scope_classification_is_reviewed_on_every_question(tmp_path):

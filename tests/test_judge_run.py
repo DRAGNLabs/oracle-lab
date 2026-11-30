@@ -222,6 +222,39 @@ def test_rerun_archives_complete_previous_attempt(tmp_path, monkeypatch):
     assert paths.judge.rubric.read_text() == "# Frozen rubric\n\nChoose labels.\n"
 
 
+def test_a_new_rubric_replaces_the_frozen_one_and_archives_it_with_its_judgment(
+    tmp_path, monkeypatch
+):
+    paths = saved_run(tmp_path)
+    paths.judge.judgment.write_text('{"old": true}\n')
+    new = tmp_path / "new-rubric.md"
+    new.write_text("# New rubric\n")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "credential-fixture")
+    install_fakes(monkeypatch)
+
+    run_judge(load_config(paths.config, resolved=True), paths, rubric=new)
+
+    (archive,) = paths.judge.history.iterdir()
+    assert read_json(archive / "judgment.json") == {"old": True}
+    assert (archive / "rubric.md").read_text() == "# Frozen rubric\n\nChoose labels.\n"
+    assert paths.judge.rubric.read_text() == "# New rubric\n"
+    assert paths.judge.prompt.read_text() == "# New rubric\n"
+    assert read_json(paths.judge.judgment)["status"] == "completed"
+
+
+def test_a_missing_new_rubric_fails_before_anything_moves(tmp_path, monkeypatch):
+    paths = saved_run(tmp_path)
+    paths.judge.judgment.write_text('{"old": true}\n')
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "credential-fixture")
+    install_fakes(monkeypatch)
+
+    with pytest.raises(FileNotFoundError):
+        run_judge(load_config(paths.config, resolved=True), paths, rubric=tmp_path / "nope.md")
+
+    assert not paths.judge.history.exists()
+    assert read_json(paths.judge.judgment) == {"old": True}
+
+
 def test_missing_credential_fails_before_docker(tmp_path, monkeypatch):
     paths = saved_run(tmp_path)
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)

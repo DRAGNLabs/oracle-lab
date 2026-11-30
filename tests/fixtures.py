@@ -170,10 +170,11 @@ def judgment_ratings(**changes: str) -> dict[str, str]:
     return ratings
 
 
-def review_of(ratings: dict[str, str]) -> dict:
-    """A review with these ratings, and a reason for each disagree."""
+def review_of(ratings: dict[str, str], suggestions: list[dict] | None = None) -> dict:
+    """A review with these ratings, a reason for each disagree, and any suggested
+    behaviors, as it is saved."""
     reasons = {key: f"The {key} answer is wrong." for key, r in ratings.items() if r == "disagree"}
-    return {"ratings": ratings, "justifications": reasons}
+    return {"ratings": ratings, "justifications": reasons, "suggested_behaviors": suggestions or []}
 
 
 def completed_judgment(**changes) -> dict:
@@ -499,9 +500,11 @@ REVIEWED_RUN = "runs/run-a"
 
 
 def review_set(root: Path, upstream: Upstream) -> Path:
-    """A review data repository: a judged run on `upstream`, a failed run, and a classification."""
+    """A review data repository: a judged run on `upstream` that lists one behavior, a
+    failed run, and a classification."""
     instance = instance_record(base_commit=upstream.base_commit, golden_patch=upstream.repair)
-    judged_run(root / REVIEWED_RUN, instance=instance)
+    judgment = completed_judgment(agent_behaviors=[agent_behavior()])
+    judged_run(root / REVIEWED_RUN, judgment, instance=instance)
     judged_run(root / "runs/run-b", {"status": "failed", "error": "Crashed."})
     classified_attempt(root / "classifications/owner__project-1/attempt-1")
     return root

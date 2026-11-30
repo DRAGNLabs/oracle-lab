@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 from string import Template
 
+from oracle_lab.contracts.judgment import AGENT_BEHAVIORS
 from oracle_lab.contracts.review import RATING_DEFINITIONS, require_rater
 from oracle_lab.contracts.run import MATRIX_CELLS, InstanceRecord
 from oracle_lab.review.sources import SourceView, open_views
@@ -68,7 +69,7 @@ class ReviewSession:
     def listing(self) -> dict:
         """Every problem with its tasks in rating order and this rater's progress,
         every target that cannot be reviewed, and the names the page shows for trace
-        actions, file categories, and matrix cells.
+        actions, file categories, matrix cells, and agent behaviors.
 
         Each task carries its stage, its label (harness, model, and scope for a run),
         its question keys, and whether this rater has saved a review.
@@ -82,6 +83,7 @@ class ReviewSession:
                 "categories": CATEGORY_LABELS,
                 "flagged_categories": list(FLAGGED_CATEGORIES),
                 "cells": {cell.value: cell.label for cell in MATRIX_CELLS},
+                "agent_behaviors": AGENT_BEHAVIORS,
             },
             "problems": [
                 {
@@ -134,9 +136,9 @@ class ReviewSession:
             "stage": target.stage,
             "instance_id": target.instance.instance_id,
             "views": list(target.views),
-            # Every rating item in rail order, with its section ("submission",
-            # "failure_modes", or "added_failure_modes"), the judge's answer or
-            # decision, its steps for a failure mode, and its justification.
+            # Every rating item in rail order, with its section ("submission" or
+            # "agent_behaviors"), the judge's answer, its steps for a behavior, and
+            # its justification.
             "questions": _rating_items(target, answers),
             "review": review.model_dump() if review else None,
             "stage_rubric": target.judge.rubric.read_text(),
@@ -263,14 +265,10 @@ def _rating_items(target: ReviewTarget, answers: dict) -> list[dict]:
     for key in target.rating_keys():
         section, _, name = key.partition(".")
         item = {"key": key, "label": target.rating_label(key)}
-        if section == "failure_modes":
-            decision = answers["failure_modes"][name]
-            item |= {"section": section, "answer": decision["decision"]}
-            item |= {field: decision.get(field) for field in ("steps", "justification")}
-        elif section == "added_failure_modes":
-            added = answers["added_failure_modes"][int(name)]
-            item |= {"section": section, "answer": "present", "definition": added["definition"]}
-            item |= {field: added[field] for field in ("steps", "justification")}
+        if section == "agent_behaviors":
+            (behavior,) = [b for b in answers["agent_behaviors"] if b["label"] == name]
+            item |= {"section": section, "answer": "present"}
+            item |= {field: behavior[field] for field in ("steps", "justification")}
         else:
             item |= {"section": "submission", **answers[key]}
         items.append(item)

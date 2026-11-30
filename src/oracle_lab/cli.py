@@ -74,6 +74,12 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="Judge wall-time limit for this pass, instead of the run's saved one",
     )
+    judge_parser.add_argument(
+        "--rubric",
+        type=Path,
+        metavar="PATH",
+        help="Replace the run's frozen rubric with this one; the old one is archived",
+    )
 
     # Render an existing run directory. Reads only.
     report_parser = sub.add_parser("report", help="Render saved results without executing code")
@@ -137,7 +143,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         config, paths = _load_saved_run(args.run_dir)
         if args.time_limit is not None:
             config = _with_judge_limit(config, args.time_limit)
-        judge(config, paths)
+        judge(config, paths, rubric=args.rubric)
         output = report(paths)
     elif args.command == "agreement":
         output = agreement(args.paths, args.output)

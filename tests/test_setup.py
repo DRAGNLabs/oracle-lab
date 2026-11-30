@@ -172,7 +172,7 @@ def test_each_run_rewrites_a_summary_of_every_problem_in_the_file(tmp_path, monk
     assert "| [completed](../classifications/owner__project-2/" in ready
     assert (
         "| behavioral_bug | validation_checking | exception_behavior | special_input "
-        "| specified | docstring_or_comment | unit | usable | cleared |"
+        "| objective | specified | docstring_or_comment | unit | usable | cleared |"
     ) in ready
     assert "| Task nature | Defect mechanisms |" in text
     assert ready.endswith("| cleared |")

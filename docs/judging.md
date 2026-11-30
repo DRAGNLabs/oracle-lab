@@ -24,11 +24,15 @@ The command needs the configured judge credential and the saved runtime image.
 - `--time-limit SECONDS` replaces the saved judge time limit for that pass only.
   The run's saved configuration is unchanged; `judge/agent/result.json` records
   the limit the judge ran with.
+- `--rubric PATH` replaces the run's frozen rubric (`judge/rubric.md`) with that
+  file, for this pass and every later one. The old rubric moves to
+  `judge-history/` with the attempt it produced, so every archived judgment
+  keeps its own rubric. Without it, a rerun asks the frozen rubric's questions.
 
-Besides the four submission questions, the judge decides whether each failure
-mode on a start list is present in the agent's trace, citing trace steps for each
-present one, and may add failure modes of its own. The start list and its reasons
-are in [research framing](research-framing.md#start-list). The workspace builds
+Besides the four submission questions, the judge lists the agent behaviors its
+trace shows, from a fixed set of labels, citing trace steps for each. The set
+covers whether the agent noticed the bug and what it did about it. The
+workspace builds
 the trace on the host and saves it as `judge/trace.json`; the judge reads a
 summary of it and the full trace with the same step numbers.
 
@@ -44,10 +48,13 @@ themselves. Each answer gets one rating:
 | `disagree` | The rater would give a different answer, given the evidence and the stage rubric. |
 
 A question the judge answered `null` is not rated. A judgment is rated on up to
-4 submission answers, every start-list failure-mode decision (present or
-absent), and each failure mode the judge added; an in-scope classification on 8
-answers, and an out-of-scope one on 1. Every disagree needs a written
-justification. Only a
+4 submission answers and each agent behavior the judge listed; an in-scope
+classification on 9 answers, and an out-of-scope one on 1. Every disagree needs a written
+justification. A rater reviewing a judgment may also suggest behaviors the judge
+missed: one of the labels it did not list, or a new label with a name and a
+one-sentence definition. Each suggestion needs a reason; trace steps are
+optional. The agreement report counts the missed labels by run and lists the new
+ones. Only a
 completed judgment or classification can be reviewed; a failed, skipped, or
 stale one is listed with the reason it cannot be.
 
@@ -92,7 +99,7 @@ what the judge had:
 - for a judgment, the agent trace as a timeline of typed events, with each
   event's input and output in the sidebar, and a Test files tab with each generated
   file's versions and the pytest runs between them. Both show facts only, such as
-  which events touch the patched lines, never failure-mode labels. A legend
+  which events touch the patched lines, never behavior labels. A legend
   explains every color and tag, and every tag describes itself on hover;
 - the repository views the judge read, with a file finder: buggy and golden for
   a judgment, and the buggy checkout only for a classification. Lines the repair
@@ -122,9 +129,9 @@ It takes one or more runs, classification attempts, or output roots holding
 network, or credentials.
 
 The two stages are reported separately. Each submission question, each
-classification question, and each start-list failure mode is a question. The
-failure modes judges added are named freely and differ by run, so they are
-pooled into one question, and also listed one by one with their ratings.
+classification question, and each agent behavior is a question. A behavior is
+rated only on the runs where the judge listed it, so its accuracy says how often
+a listed behavior was right, not how often the judge missed one.
 
 The report answers two questions. The main one is how often the judge is right.
 The second is whether the raters agree with each other, which says how far their

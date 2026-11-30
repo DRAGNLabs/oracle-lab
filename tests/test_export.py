@@ -8,10 +8,9 @@ import pytest
 import yaml
 from fixtures import (
     TRACE_TEST_ID,
-    added_failure_mode,
+    agent_behavior,
     classified_attempt,
     completed_judgment,
-    failure_modes,
     judged_run,
     judgment_ratings,
     out_of_scope_classification,
@@ -23,7 +22,6 @@ from fixtures import (
 
 from oracle_lab.cli import main
 from oracle_lab.contracts.export import TABLES
-from oracle_lab.contracts.judgment import FAILURE_MODES
 from oracle_lab.export.hub import upload_dataset
 from oracle_lab.export.tables import collect
 from oracle_lab.export.writer import export_dataset, schema
@@ -43,14 +41,18 @@ def finished(paths: RunPaths) -> RunPaths:
 
 
 def reviewed_run(root: Path) -> RunPaths:
-    """A finished, traced run whose judgment found one start-list mode and added one,
-    reviewed by one rater who disagreed with the added one."""
+    """A finished, traced run whose judgment listed two behaviors, reviewed by one rater
+    who disagreed with one of them and suggested one the judge missed."""
     paths = finished(traced_run(OutputPaths(root).runs / RUN_ID))
-    judgment = completed_judgment(
-        failure_modes=failure_modes(never_saw_bug=[1]), added_failure_modes=[added_failure_mode()]
-    )
+    behaviors = [agent_behavior("never_noticed_bug", steps=[1]), agent_behavior("flagged_bug")]
+    judgment = completed_judgment(agent_behaviors=behaviors)
     write_json(paths.judge.judgment, judgment)
-    review = review_of(judgment_ratings(added_failure_modes__0="disagree"))
+    review = review_of(
+        judgment_ratings(
+            agent_behaviors__never_noticed_bug="agree", agent_behaviors__flagged_bug="disagree"
+        ),
+        [{"label": "avoided_bug_in_tests", "steps": [1], "justification": "It left it out."}],
+    )
     save_review(JudgmentTarget.load(paths.root), "alice", json.dumps(review))
     return paths
 
@@ -79,20 +81,25 @@ def test_a_reviewed_run_fills_every_run_table(tmp_path):
     assert judgment["no_attempt_reason"] is None
     assert judgment["no_attempt_reason_justification"] is None
 
-    modes = {row["item"]: row for row in rows(collected, "failure_modes")}
-    assert len(modes) == len(FAILURE_MODES) + 1
-    assert modes["failure_modes.never_saw_bug"]["present"] is True
-    assert modes["failure_modes.never_saw_bug"]["steps"] == [1]
-    assert modes["failure_modes.flagged_bug"]["present"] is False
-    assert modes["added_failure_modes.0"]["source"] == "judge_added"
+    behaviors = {row["item"]: row for row in rows(collected, "agent_behaviors")}
+    assert list(behaviors) == ["agent_behaviors.never_noticed_bug", "agent_behaviors.flagged_bug"]
+    assert behaviors["agent_behaviors.never_noticed_bug"]["steps"] == [1]
+    assert behaviors["agent_behaviors.flagged_bug"]["title"] == "Flagged the bug"
 
     reviews = {row["item"]: row for row in rows(collected, "reviews")}
-    assert set(reviews) <= set(modes) | {"tests_issue", "attempt_detail", "cheating"}
-    assert reviews["added_failure_modes.0"]["rating"] == "disagree"
-    assert reviews["added_failure_modes.0"]["justification"] == (
-        "The added_failure_modes.0 answer is wrong."
+    assert set(reviews) == set(behaviors) | {"tests_issue", "attempt_detail", "cheating"}
+    assert reviews["agent_behaviors.flagged_bug"]["rating"] == "disagree"
+    assert reviews["agent_behaviors.flagged_bug"]["justification"] == (
+        "The agent_behaviors.flagged_bug answer is wrong."
     )
     assert reviews["tests_issue"]["justification"] is None
+    (suggested,) = rows(collected, "suggested_behaviors")
+    assert (suggested["rater"], suggested["label"], suggested["steps"]) == (
+        "alice",
+        "avoided_bug_in_tests",
+        [1],
+    )
+    assert (suggested["name"], suggested["target_id"]) == (None, RUN_ID)
     assert reviews["tests_issue"]["target_id"] == RUN_ID
 
     steps = rows(collected, "trace_steps")

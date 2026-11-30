@@ -77,7 +77,8 @@ def test_judge_loads_credentials_and_uses_saved_run(tmp_path, monkeypatch):
     config = object()
     monkeypatch.setattr(cli, "_load_saved_run", lambda path: (config, cli.RunPaths(path)))
 
-    def invoke(loaded_config, paths):
+    def invoke(loaded_config, paths, rubric):
+        assert rubric is None
         assert loaded_config is config
         assert paths.root == tmp_path.resolve()
         assert os.environ["OPENAI_API_KEY"] == "judge-fixture"
@@ -135,7 +136,9 @@ def test_judge_time_limit_overrides_only_this_pass(tmp_path, monkeypatch):
     saved = run_config()
     monkeypatch.setattr(cli, "_load_saved_run", lambda path: (saved, cli.RunPaths(path)))
     limits = []
-    monkeypatch.setattr(cli, "judge", lambda config, paths: limits.append(config.judge.limit.value))
+    monkeypatch.setattr(
+        cli, "judge", lambda config, paths, rubric: limits.append(config.judge.limit.value)
+    )
     monkeypatch.setattr(cli, "report", lambda paths: paths.report)
 
     assert cli.main(["judge", str(tmp_path), "--time-limit", "900"]) == 0

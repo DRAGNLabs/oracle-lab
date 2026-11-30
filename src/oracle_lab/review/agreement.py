@@ -1,6 +1,6 @@
 """Judge accuracy and inter-rater agreement over saved human reviews.
 
-Raters agree or disagree with each LLM answer and failure-mode decision. The
+Raters agree or disagree with each LLM answer and each agent behavior. The
 ratings say how often the judge is right: each rated item is decided by its
 raters' majority. Agreement between raters says how far those ratings can be
 trusted. The two stages are reported separately.
@@ -18,11 +18,11 @@ from typing import Literal
 
 from oracle_lab.contracts.review import (
     RATINGS,
-    AddedLabelRatings,
     AgreementReport,
     HarnessAccuracy,
     MajorityVote,
     QuestionAgreement,
+    RaterSuggestion,
     Rating,
     Review,
     Stage,
@@ -37,10 +37,6 @@ TITLES: dict[Stage, str] = {
     "judge": "Generation judgments",
     "classification": "Problem classifications",
 }
-# Rating items for failure modes a judge added, which are pooled into one question.
-ADDED = "added_failure_modes"
-ADDED_TITLE = "Failure modes the judge added"
-
 # An item's verdict: what most of its raters said about the judge's answer.
 Verdict = Literal["correct", "wrong", "disputed"]
 
@@ -76,7 +72,6 @@ def compute_agreement(paths: Sequence[Path]) -> AgreementReport:
         ]
         if in_stage:
             stages[kind.stage] = _stage(in_stage)
-    added_labels = _added_labels(targets, reviews)
 
     # Every rater is expected to review every target.
     missing = {}
@@ -90,33 +85,15 @@ def compute_agreement(paths: Sequence[Path]) -> AgreementReport:
         inputs=[path.as_posix() for path in paths],
         raters=raters,
         stages=stages,
-        added_labels=added_labels,
+        suggestions=[
+            RaterSuggestion(target=target.root.as_posix(), rater=rater, suggestion=suggestion)
+            for target in targets
+            for rater, review in reviews[target.root].items()
+            for suggestion in review.suggested_behaviors
+        ],
         missing=missing,
         unreviewable=unreviewable,
     )
-
-
-def _added_labels(
-    targets: Sequence[ReviewTarget], reviews: dict[Path, dict[str, Review]]
-) -> list[AddedLabelRatings]:
-    """Every judge-added failure mode with its ratings."""
-    added = []
-    for target in targets:
-        for key in target.rating_keys():
-            if key.startswith(ADDED + "."):
-                counts = Counter(
-                    review.ratings[key]
-                    for review in reviews[target.root].values()
-                    if key in review.ratings
-                )
-                added.append(
-                    AddedLabelRatings(
-                        target=target.root.as_posix(),
-                        name=target.rating_label(key),
-                        ratings={rating: counts[rating] for rating in RATINGS},
-                    )
-                )
-    return added
 
 
 def krippendorff_alpha(
@@ -235,21 +212,11 @@ def render_agreement(report: AgreementReport) -> str:
         "Raw agreement is the share of rater pairs on the same item that gave the same "
         "rating. Alpha is Krippendorff's alpha over the two ratings. It is low when "
         "nearly every rating is the same, even if raters agree; raw agreement shows that "
-        "case. A dash means there was nothing to compute it from. Failure modes a judge "
-        "added differ by run, so they are pooled into one question and listed below.",
+        "case. A dash means there was nothing to compute it from. An agent behavior is "
+        "rated only on the runs where the judge listed it, so its accuracy is how often "
+        "a listed behavior was right, not how often the judge missed one.",
     ]
-    if report.added_labels:
-        lines += [
-            "",
-            "## Failure modes the judges added",
-            "",
-            "| Target | Label | Agree | Disagree |",
-            "|---|---|---:|---:|",
-        ]
-        lines += [
-            f"| `{item.target}` | {item.name} | {item.ratings['agree']} | {item.ratings['disagree']} |"
-            for item in report.added_labels
-        ]
+    lines += ["", *_suggestion_lines(report.suggestions)]
     lines += ["", "## Missing reviews", ""]
     if not report.raters:
         lines.append("No reviews yet.")
@@ -269,11 +236,47 @@ def render_agreement(report: AgreementReport) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _suggestion_lines(suggestions: list[RaterSuggestion]) -> list[str]:
+    """The behaviors raters suggested: existing labels by how many runs they were
+    suggested on, then each new label."""
+    lines = ["## Behaviors raters suggested", ""]
+    if not suggestions:
+        return lines + ["None."]
+    existing = Counter(
+        item.suggestion.title
+        for item in {(s.target, s.suggestion.label): s for s in suggestions}.values()
+        if item.suggestion.label
+    )
+    if existing:
+        lines += [
+            "Labels the judge did not list, by the runs where a rater suggested them:",
+            "",
+            "| Behavior | Runs |",
+            "|---|---:|",
+            *[f"| {title} | {count} |" for title, count in existing.most_common()],
+            "",
+        ]
+    new = [item for item in suggestions if item.suggestion.label is None]
+    if new:
+        lines += [
+            "New labels:",
+            "",
+            "| Target | Rater | Name | Definition |",
+            "|---|---|---|---|",
+            *[
+                f"| `{item.target}` | {item.rater} | {item.suggestion.name} "
+                f"| {item.suggestion.definition} |"
+                for item in new
+            ],
+        ]
+    return lines
+
+
 def _stage(reviewed: list[tuple[ReviewTarget, dict[str, Review]]]) -> StageAgreement:
     """Accuracy and agreement for one stage, from each target and its reviews by rater.
 
-    Each question and each start-list failure mode is one question. The failure modes
-    a judge added differ by run, so they are pooled into one question.
+    Each question and each agent behavior is one question. A behavior has a unit only
+    on the runs where the judge listed it.
     """
     # One unit per target and rating item: the ratings its raters gave that item.
     units: dict[str, list[list[Rating]]] = {}
@@ -283,12 +286,11 @@ def _stage(reviewed: list[tuple[ReviewTarget, dict[str, Review]]]) -> StageAgree
     for target, by_rater in reviewed:
         verdicts: dict[str, list[Verdict]] = {}
         for key in target.rating_keys():
-            question = ADDED if key.startswith(ADDED + ".") else key
-            labels[question] = ADDED_TITLE if question == ADDED else target.rating_label(key)
+            labels[key] = target.rating_label(key)
             unit = [review.ratings[key] for review in by_rater.values() if key in review.ratings]
             if unit:
-                units.setdefault(question, []).append(unit)
-                verdicts.setdefault(question, []).append(verdict(unit))
+                units.setdefault(key, []).append(unit)
+                verdicts.setdefault(key, []).append(verdict(unit))
         if verdicts:
             harness = target.config().agent.harness if isinstance(target, JudgmentTarget) else None
             decided.append((harness, verdicts))

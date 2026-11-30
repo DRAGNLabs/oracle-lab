@@ -3,8 +3,7 @@ import re
 
 import pytest
 from fixtures import (
-    added_failure_mode,
-    failure_modes,
+    agent_behavior,
     instance_record,
     judge_attempt,
     localized_target,
@@ -146,8 +145,7 @@ def test_report_renders_completed_judge_with_provenance_and_supporting_files(tmp
     paths = RunPaths.create(tmp_path)
     paths.results.write_text(json.dumps(report_results()))
     judgment = completed_judgment(
-        failure_modes=failure_modes(changed_test_to_pass=[23, 24]),
-        added_failure_modes=[added_failure_mode()],
+        agent_behaviors=[agent_behavior("changed_test_to_pass", steps=[23, 24])],
     )
     paths.judge.judgment.write_text(json.dumps(judgment))
     write_targets = [
@@ -182,9 +180,8 @@ def test_report_renders_completed_judge_with_provenance_and_supporting_files(tmp
     assert "| yes | correct_assertion | — | no |" in text
     assert "`tests_issue`:\n\n> The generated assertion reaches the issue." in text
     assert "`attempt_detail`:\n\n> It distinguishes both revisions." in text
+    assert "### Agent behaviors" in text
     assert "**Changed test to pass**, steps 23, 24:" in text
-    assert "**Tested only defaults (judge's own:" in text
-    assert "Absent: Never saw the bug;" in text
     assert "| Generate | 4 s | 12 | 0 | 20 |" in text
     assert "| Judge | 3 s | 20 | 0 | 20 |" in text
     assert "[workspace](judge/workspace-spec.json)" in text
@@ -394,6 +391,7 @@ def test_report_renders_central_task_classification_and_provenance(tmp_path, mon
         "defect_mechanisms": ["control_logic", "data_state"],
         "primary_assertion_target": "return_value_or_status",
         "required_test_setup": "sequence",
+        "subjectivity": "some_judgment",
         "oracle_kind": "derived",
         "oracle_source": "analogous_code",
         "required_test_scope": "component",
@@ -418,6 +416,7 @@ def test_report_renders_central_task_classification_and_provenance(tmp_path, mon
     assert "## Task classification" in text
     assert "| Defect mechanisms | `control_logic, data_state` |" in text
     assert "| Oracle source | `analogous_code` |" in text
+    assert "| Subjectivity | `some_judgment` |" in text
     assert "> A nearby implementation establishes the oracle_source answer." in text
     assert "Classifier: codex 0.153.4, classifier-model, openrouter, 90 s limit." in text
     assert f"[result]({attempt.judge.classification})" in text

@@ -23,7 +23,7 @@ from oracle_lab.contracts.classification import (
     read_saved_classification,
 )
 from oracle_lab.contracts.judgment import (
-    FAILURE_MODES,
+    AGENT_BEHAVIORS,
     JUDGMENT_LABELS,
     CompletedJudgment,
     validate_judgment,
@@ -99,23 +99,18 @@ class ReviewTarget(ABC):
 
     def rating_keys(self) -> list[str]:
         """Every item a rater rates, in rail order: the questions the LLM answered (a
-        `null` answer is not reviewed), then for a judgment each start-list failure
-        mode as `failure_modes.<key>` and each added one as `added_failure_modes.<index>`."""
+        `null` answer is not reviewed), then for a judgment each behavior it listed as
+        `agent_behaviors.<label>`."""
         keys = [key for key in self.labels if getattr(self.answers, key, None) is not None]
         if isinstance(self.answers, CompletedJudgment):
-            keys += [f"failure_modes.{key}" for key in FAILURE_MODES]
-            keys += [
-                f"added_failure_modes.{n}" for n in range(len(self.answers.added_failure_modes))
-            ]
+            keys += [f"agent_behaviors.{b.label}" for b in self.answers.agent_behaviors]
         return keys
 
     def rating_label(self, key: str) -> str:
         """What the rail and the agreement report call one rating item."""
         section, _, name = key.partition(".")
-        if section == "failure_modes":
-            return FAILURE_MODES[name]
-        if section == "added_failure_modes" and isinstance(self.answers, CompletedJudgment):
-            return self.answers.added_failure_modes[int(name)].name
+        if section == "agent_behaviors":
+            return AGENT_BEHAVIORS[name]
         return self.labels[key]
 
     def evidence(self) -> dict[str, bytes]:

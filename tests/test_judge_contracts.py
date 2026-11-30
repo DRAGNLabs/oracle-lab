@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from fixtures import added_failure_mode, failure_modes
+from fixtures import agent_behavior
 from fixtures import judgment_labels as labels
 
 from oracle_lab.contracts.judgment import (
@@ -179,43 +179,42 @@ def test_marking_stale_retains_the_previous_annotation(tmp_path):
     assert read_json(paths.judge.judgment) == first
 
 
-def test_parser_accepts_failure_mode_decisions_and_added_labels():
+def test_parser_accepts_the_behaviors_the_judge_found():
     raw = json.dumps(
         labels(
-            failure_modes=failure_modes(changed_test_to_pass=[23, 24]),
-            added_failure_modes=[added_failure_mode()],
+            agent_behaviors=[
+                agent_behavior("recognized_bug", steps=[12]),
+                agent_behavior("changed_test_to_pass", steps=[23, 24]),
+            ]
         )
     )
 
     judgment = parse_judgment(raw)
 
     assert judgment.status == "completed"
-    assert judgment.failure_modes["changed_test_to_pass"].steps == [23, 24]
-    assert judgment.failure_modes["never_saw_bug"].decision == "absent"
-    assert judgment.added_failure_modes[0].name == "Tested only defaults"
+    assert [b.label for b in judgment.agent_behaviors] == ["recognized_bug", "changed_test_to_pass"]
+    assert judgment.agent_behaviors[1].steps == [23, 24]
 
 
-def test_every_start_label_must_be_decided():
-    decided = failure_modes()
-    del decided["flagged_bug"]
+def test_a_behavior_may_not_be_listed_twice():
+    twice = [agent_behavior("flagged_bug"), agent_behavior("flagged_bug", steps=[9])]
 
-    result = parse_judgment(json.dumps(labels(failure_modes=decided)))
+    result = parse_judgment(json.dumps(labels(agent_behaviors=twice)))
 
     assert result.status == "invalid_output"
     assert "flagged_bug" in result.error
 
 
 @pytest.mark.parametrize(
-    "decision",
+    "behavior",
     [
-        {"decision": "present", "steps": [], "justification": "Step 3 shows it."},
-        {"decision": "present", "justification": "No steps cited."},
-        {"decision": "present", "steps": [3]},
-        {"decision": "absent", "justification": "Absent labels carry nothing else."},
-        {"decision": "maybe"},
+        {"label": "flagged_bug", "steps": [], "justification": "Step 3 shows it."},
+        {"label": "flagged_bug", "justification": "No steps cited."},
+        {"label": "flagged_bug", "steps": [3]},
+        {"label": "tested_only_defaults", "steps": [3], "justification": "Step 3 shows it."},
     ],
 )
-def test_a_present_label_needs_steps_and_a_justification_and_an_absent_one_nothing(decision):
-    decided = failure_modes() | {"never_saw_bug": decision}
+def test_a_behavior_needs_a_known_label_steps_and_a_justification(behavior):
+    result = parse_judgment(json.dumps(labels(agent_behaviors=[behavior])))
 
-    assert parse_judgment(json.dumps(labels(failure_modes=decided))).status == "invalid_output"
+    assert result.status == "invalid_output"

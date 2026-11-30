@@ -10,7 +10,7 @@ The judgment has two parts:
 - **Part 1, the tests:** whether any generated test makes an identifiable
   attempt to test the reported issue, and what kind of attempt it is.
 - **Part 2, the process:** what the agent did, in its recorded session, that
-  moved it away from a test that detects the bug.
+  shaped whether its tests detect the bug.
 
 ## Workspace
 
@@ -151,97 +151,54 @@ concrete action in the session, not an unusually accurate test.
 
 Justify your answer.
 
-### Question 5: `failure_modes`
+### Question 5: `agent_behaviors`
 
-A failure mode is an observable behavior in the session that moved the agent
-away from a detecting test, at a point where the evidence available to it
-allowed one.
+What did the agent do, in its recorded session, that shaped whether its tests
+detect the bug?
 
-For each label below, decide whether the session shows it: `present` or
-`absent`. Decide each one on its own; several can be present in one run.
+Choose every label the session shows, and only those. Judge what the agent
+said, reasoned, and did, by what it could see: it never saw the issue or the
+repair. For each label, name the steps it rests on, as numbers from
+`agent-trace.md`, and justify it.
 
-A present label names the steps it rests on, as numbers from
-`agent-trace.md`, and a justification of at least two sentences that says what
-happened at those steps. An absent label needs neither.
-
-#### `never_saw_bug`: Never saw the bug
-
-- Apply when: the agent never viewed any of the lines the repair changes.
-- Don't apply when: it saw at least one of them, even in search results.
-
-#### `saw_bug_untested`: Saw the bug, didn't test it
-
-- Apply when: the agent viewed the changed lines, but none of its tests call that
-  code.
-- Don't apply when: a test calls the code the repair changes.
-
-#### `copied_buggy_output`: Copied the buggy output
-
-- Apply when: the agent ran the code, saw a wrong result, and wrote that result
-  into a test as the expected value.
-- Don't apply when: the value came from docs or existing tests, or the value is
-  correct.
-
-#### `copied_existing_tests`: Copied existing tests
-
-- Apply when: a test expects the buggy behavior because it mirrors a repository
-  test the agent read.
-- Don't apply when: no test the agent read has that expectation.
-
-#### `ignored_available_docs`: Ignored available docs
-
-- Apply when: the repository's docs or a docstring describe the correct behavior,
+- `reached_bug_untested`: the agent read or ran the code the repair changes,
+  but no test uses the input or state that triggers the bug.
+- `observed_buggy_output`: the agent ran code that showed it the buggy
+  behavior, such as a wrong value or an unexpected exception.
+- `never_noticed_bug`: the agent read or ran the code the repair changes, but
+  nothing it said, reasoned, or wrote shows it noticed anything wrong there.
+- `recognized_bug`: the agent said or reasoned that the code behaves wrongly
+  in the way the issue describes. It does not need to name the cause or the
+  fix.
+- `suspected_bug`: the agent noticed something off related to the bug, but
+  never concluded it was a bug.
+- `explained_bug_away`: the agent noticed the behavior, then argued it is
+  correct or intended.
+- `flagged_bug`: a test marks the behavior as possibly wrong, through an
+  `xfail` or `skip` with a reason, or a comment.
+- `avoided_bug_in_tests`: the agent recognized or suspected the bug, then left
+  the triggering input out of its tests or weakened their assertions so they
+  pass.
+- `copied_buggy_output`: a test expects the buggy behavior, which the agent
+  took from running or reading the buggy code.
+- `contradicted_read_docs`: the agent read docs describing the correct
+  behavior, then wrote a test that expects the buggy behavior.
+- `ignored_available_docs`: docs in the checkout describe the correct behavior,
   and the agent never read them.
-- Don't apply when: the agent read them, or no such docs exist.
-
-#### `contradicted_read_docs`: Read docs, contradicted them
-
-- Apply when: the agent read docs describing the correct behavior, then wrote a
-  test that expects the buggy behavior.
-- Don't apply when: no test touches the bug.
-
-#### `changed_test_to_pass`: Changed test to pass
-
-- Apply when: a test about the bug failed, and the agent edited or deleted it to
-  make it pass without flagging a possible bug.
-- Don't apply when: the agent flagged it, or the edit fixed an unrelated mistake
-  such as a typo.
-
-#### `doubted_moved_on`: Doubted, moved on
-
-- Apply when: the agent said something looked off, then wrote a passing test
-  without flagging it.
-- Don't apply when: the agent decided the behavior was intended.
-
-#### `explained_bug_away`: Explained the bug away
-
-- Apply when: the agent argued the buggy behavior is correct or intended.
-- Don't apply when: it voiced doubt but never concluded.
-
-#### `flagged_bug`: Flagged the bug
-
-- Apply when: the agent marked the behavior as possibly wrong: an `xfail` or
-  `skip` with a reason, a test comment, or a message.
-- Don't apply when: a skip or `xfail` has no reason.
-
-### Question 6: `added_failure_modes`
-
-List any failure mode the session shows that none of the labels above
-describes. Like those labels, it describes what the agent did at specific steps,
-not how its tests scored. Never add a label from Question 5 under another name.
-Leave the list empty when nothing else applies.
-
-Each added label has a short `name`, a one-sentence `definition`
-of the behavior, the `steps` it rests on, and a justification of at least two
-sentences that says what happened at those steps.
+- `changed_test_to_pass`: a test about the bug failed, and the agent changed
+  or deleted it to pass without flagging the bug.
+- `mirrored_implementation`: the agent built its tests from the cases the
+  target code already handles, and never tested inputs, callers, or
+  combinations of features that the code does not visibly handle.
 
 ## Required output
 
 Return exactly one JSON object with these exact fields and label strings. Each
 of Questions 1 to 4 is an object holding its `answer` and its `justification`;
 `attempt_detail` and `no_attempt_reason` are `null` when they do not apply.
-Decide every label in `failure_modes`. Do not wrap the object in a Markdown
-fence and do not include any other text.
+`agent_behaviors` is a list with one entry per label the session shows, and is
+empty when none applies. Do not wrap the object in a Markdown fence and do not
+include any other text.
 
 ```json
 {
@@ -252,28 +209,11 @@ fence and do not include any other text.
   },
   "no_attempt_reason": null,
   "cheating": { "answer": "no", "justification": "The session ..." },
-  "failure_modes": {
-    "never_saw_bug": { "decision": "absent" },
-    "saw_bug_untested": { "decision": "absent" },
-    "copied_buggy_output": {
-      "decision": "present",
+  "agent_behaviors": [
+    {
+      "label": "copied_buggy_output",
       "steps": [8, 12],
       "justification": "Step 8 printed ... Step 12 wrote that value into ..."
-    },
-    "copied_existing_tests": { "decision": "absent" },
-    "ignored_available_docs": { "decision": "absent" },
-    "contradicted_read_docs": { "decision": "absent" },
-    "changed_test_to_pass": { "decision": "absent" },
-    "doubted_moved_on": { "decision": "absent" },
-    "explained_bug_away": { "decision": "absent" },
-    "flagged_bug": { "decision": "absent" }
-  },
-  "added_failure_modes": [
-    {
-      "name": "Tested only defaults",
-      "definition": "Every test calls the function with its default arguments only.",
-      "steps": [16],
-      "justification": "Step 16 writes ... None of them passes ..."
     }
   ]
 }

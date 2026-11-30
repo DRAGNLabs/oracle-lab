@@ -13,7 +13,7 @@ from oracle_lab.contracts.classification import (
     OutOfScopeClassification,
     parse_classification,
 )
-from oracle_lab.contracts.judgment import FAILURE_MODES, JudgmentLabels, parse_judgment
+from oracle_lab.contracts.judgment import AGENT_BEHAVIORS, JudgmentLabels, parse_judgment
 from oracle_lab.contracts.turn import Answered
 from oracle_lab.judge.classification.workspace import classification_evidence
 from oracle_lab.paths import AttemptPaths
@@ -26,6 +26,7 @@ CLASSIFICATION_FIELDS = [
     "defect_mechanisms",
     "primary_assertion_target",
     "required_test_setup",
+    "subjectivity",
     "oracle_kind",
     "oracle_source",
     "required_test_scope",
@@ -88,15 +89,13 @@ def test_both_rubrics_ask_exactly_the_fields_their_parsers_read():
         "attempt_detail",
         "no_attempt_reason",
         "cheating",
-        "failure_modes",
-        "added_failure_modes",
+        "agent_behaviors",
     ]
     assert list(questions(CLASSIFICATION_RUBRIC)) == CLASSIFICATION_FIELDS
 
 
-def test_the_judge_rubric_defines_exactly_the_start_list():
-    defined = re.findall(r"^#### `([a-z_]+)`: (.+)$", JUDGE_RUBRIC.read_text(), re.MULTILINE)
-    assert dict(defined) == FAILURE_MODES
+def test_the_judge_rubric_defines_exactly_the_agent_behaviors():
+    assert questions(JUDGE_RUBRIC)["agent_behaviors"] == set(AGENT_BEHAVIORS)
 
 
 def test_the_classification_rubric_groups_oracle_sources_by_kind():

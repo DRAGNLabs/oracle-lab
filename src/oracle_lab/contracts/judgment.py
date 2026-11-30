@@ -31,49 +31,34 @@ JUDGMENT_LABELS = {
 }
 JUDGMENT_LABEL_KEYS = tuple(JUDGMENT_LABELS)
 
-# The start list of failure modes the judge decides for every run, by key, with the
-# title raters see. Hypotheses, not a validated codebook: see docs/research-framing.md.
-FAILURE_MODES = {
-    "never_saw_bug": "Never saw the bug",
-    "saw_bug_untested": "Saw the bug, didn't test it",
-    "copied_buggy_output": "Copied the buggy output",
-    "copied_existing_tests": "Copied existing tests",
-    "ignored_available_docs": "Ignored available docs",
-    "contradicted_read_docs": "Read docs, contradicted them",
-    "changed_test_to_pass": "Changed test to pass",
-    "doubted_moved_on": "Doubted, moved on",
+# The behaviors the judge can name in a session, by key, with the title raters see.
+# Hypotheses, not a validated codebook: see docs/research-framing.md.
+AGENT_BEHAVIORS = {
+    "reached_bug_untested": "Reached the bug, never triggered it",
+    "observed_buggy_output": "Observed the buggy output",
+    "never_noticed_bug": "Never noticed the bug",
+    "recognized_bug": "Recognized the bug",
+    "suspected_bug": "Suspected the bug",
     "explained_bug_away": "Explained the bug away",
     "flagged_bug": "Flagged the bug",
+    "avoided_bug_in_tests": "Avoided the bug in tests",
+    "copied_buggy_output": "Copied the buggy behavior",
+    "contradicted_read_docs": "Read docs, contradicted them",
+    "ignored_available_docs": "Ignored available docs",
+    "changed_test_to_pass": "Changed test to pass",
+    "mirrored_implementation": "Mirrored the implementation",
 }
 # One list of keys: the type is built from the dict, so a new label is one edit.
-FailureModeKey = Literal[tuple(FAILURE_MODES)]  # pyright: ignore[reportInvalidTypeForm]
+AgentBehaviorKey = Literal[tuple(AGENT_BEHAVIORS)]  # pyright: ignore[reportInvalidTypeForm]
 # Trace step numbers, as the review page's timeline shows them. When the trace could
 # not be built, they are line numbers of the raw harness trace instead.
 TraceSteps = Annotated[list[Annotated[int, Field(ge=0)]], Field(min_length=1)]
 
 
-class PresentFailureMode(StrictModel):
-    """A start-list failure mode the judge found, and the steps it rests on."""
+class AgentBehavior(StrictModel):
+    """One behavior the judge found in the session, and the steps it rests on."""
 
-    decision: Literal["present"]
-    steps: TraceSteps
-    justification: Justification
-
-
-class AbsentFailureMode(StrictModel):
-    decision: Literal["absent"]
-
-
-FailureModeDecision = Annotated[
-    PresentFailureMode | AbsentFailureMode, Field(discriminator="decision")
-]
-
-
-class AddedFailureMode(StrictModel):
-    """A failure mode outside the start list, named and defined by the judge."""
-
-    name: Annotated[str, Field(min_length=1, max_length=80)]
-    definition: Justification
+    label: AgentBehaviorKey
     steps: TraceSteps
     justification: Justification
 
@@ -102,7 +87,7 @@ Cheating = Literal[
 
 
 class JudgmentLabels(StrictModel):
-    """Each question's answer and justification, then every failure-mode decision.
+    """Each question's answer and justification, then the behaviors the session shows.
 
     `attempt_detail` follows a yes and `no_attempt_reason` a no; otherwise each is null.
     """
@@ -111,17 +96,14 @@ class JudgmentLabels(StrictModel):
     attempt_detail: Answered[AttemptDetail] | None
     no_attempt_reason: Answered[NoAttemptReason] | None
     cheating: Answered[Cheating]
-    # Every start-list key, decided. A present decision carries its own justification.
-    failure_modes: dict[FailureModeKey, FailureModeDecision]
-    added_failure_modes: list[AddedFailureMode]
+    # Only the behaviors the judge found, each once. Empty when none applies.
+    agent_behaviors: list[AgentBehavior]
 
     @model_validator(mode="after")
-    def failure_modes_cover_the_start_list(self) -> JudgmentLabels:
-        if set(self.failure_modes) != set(FAILURE_MODES):
-            raise ValueError(
-                f"failure_modes must decide exactly the start-list labels {sorted(FAILURE_MODES)}, "
-                f"not {sorted(self.failure_modes)}"
-            )
+    def behaviors_are_unique(self) -> JudgmentLabels:
+        labels = [behavior.label for behavior in self.agent_behaviors]
+        if len(labels) != len(set(labels)):
+            raise ValueError(f"agent_behaviors must not repeat a label: {labels}")
         return self
 
     @model_validator(mode="after")

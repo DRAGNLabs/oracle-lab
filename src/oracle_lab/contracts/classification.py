@@ -19,6 +19,7 @@ CLASSIFICATION_LABELS = {
     "defect_mechanisms": "Defect mechanisms",
     "primary_assertion_target": "Primary assertion target",
     "required_test_setup": "Required test setup",
+    "subjectivity": "Subjectivity",
     "oracle_kind": "Oracle kind",
     "oracle_source": "Oracle source",
     "required_test_scope": "Required test scope",
@@ -101,6 +102,7 @@ class InScopeClassification(StrictModel):
             "concurrency_or_timing",
         ]
     ]
+    subjectivity: Answered[Literal["objective", "some_judgment", "design_choice"]]
     oracle_kind: Answered[OracleKind]
     oracle_source: Answered[OracleSource]
     required_test_scope: Answered[

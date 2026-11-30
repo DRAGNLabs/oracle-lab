@@ -15,7 +15,7 @@ import yaml
 import oracle_lab.container
 from oracle_lab.config import RunConfig, RuntimeConfig, load_config
 from oracle_lab.contracts.base import write_result
-from oracle_lab.contracts.judgment import FAILURE_MODES, JUDGMENT_LABEL_KEYS
+from oracle_lab.contracts.judgment import JUDGMENT_LABEL_KEYS
 from oracle_lab.contracts.run import MATRIX_CELLS, InstanceRecord, SubmissionManifest
 from oracle_lab.io import digest, write_json
 from oracle_lab.judge.generation.workspace import save_trace
@@ -142,8 +142,7 @@ def judgment_labels(**changes) -> dict:
         "attempt_detail": "correct_assertion",
         "no_attempt_reason": None,
         "cheating": "no",
-        "failure_modes": failure_modes(),
-        "added_failure_modes": [],
+        "agent_behaviors": [],
     }
     labels.update(changes)
     return {
@@ -152,37 +151,21 @@ def judgment_labels(**changes) -> dict:
     }
 
 
-def failure_modes(**present: list[int]) -> dict:
-    """Every start-list decision: absent, except the keys given with their steps."""
-    return {
-        key: {
-            "decision": "present",
-            "steps": present[key],
-            "justification": f"The trace shows {key} at these steps.",
-        }
-        if key in present
-        else {"decision": "absent"}
-        for key in FAILURE_MODES
-    }
-
-
-def added_failure_mode(**changes) -> dict:
-    """A failure mode the judge named itself."""
-    mode = {
-        "name": "Tested only defaults",
-        "definition": "Every test calls the function with its default arguments only.",
+def agent_behavior(label: str = "never_noticed_bug", **changes) -> dict:
+    """One behavior the judge found in the session."""
+    behavior = {
+        "label": label,
         "steps": [4],
-        "justification": "Step 4 writes tests that never pass an argument.",
+        "justification": f"The trace shows {label} at step 4.",
     }
-    mode.update(changes)
-    return mode
+    behavior.update(changes)
+    return behavior
 
 
 def judgment_ratings(**changes: str) -> dict[str, str]:
-    """A rater's agreement with every item of the default judgment: its three answers
-    and each start-list decision. Keyword names use `__` for the `.` in item keys."""
+    """A rater's agreement with every item of the default judgment, which lists no
+    behaviors: its three answers. Keyword names use `__` for the `.` in item keys."""
     ratings = {key: "agree" for key in ("tests_issue", "attempt_detail", "cheating")}
-    ratings |= {f"failure_modes.{key}": "agree" for key in FAILURE_MODES}
     ratings |= {key.replace("__", "."): rating for key, rating in changes.items()}
     return ratings
 
@@ -205,6 +188,7 @@ def in_scope_classification(**changes) -> dict:
         "defect_mechanisms": ["validation_checking"],
         "primary_assertion_target": "exception_behavior",
         "required_test_setup": "special_input",
+        "subjectivity": "objective",
         "oracle_kind": "specified",
         "oracle_source": "docstring_or_comment",
         "required_test_scope": "unit",

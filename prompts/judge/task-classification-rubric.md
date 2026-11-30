@@ -160,11 +160,37 @@ Choose one label: the condition without which the test cannot reach the bug.
 
 Justify your answer.
 
-## Question 5: `oracle_kind`
+## Question 5: `subjectivity`
 
-From the buggy checkout and generation prompt alone, what kind of test oracle
-can a test use to detect the bug? A test oracle is what tells the test the
-correct outcome.
+How subjective is the gold repair's fix for the bug?
+
+Take the bug as given, and judge the behavior the repair produces.
+
+- `objective`: once the bug is known, there is one right result, such as a
+  correct value, no crash on valid input, or output that matches what the code
+  already produces for similar inputs.
+- `some_judgment`: the main behavior has one right answer, but the repair also
+  picks a detail that could reasonably be different, such as the text of a new
+  message, which exception type to raise, or how a rare edge case is handled.
+- `design_choice`: the repair picks the main behavior itself from several
+  reasonable options, such as raising versus warning versus ignoring, a new
+  default value, a new output format, or which of two conflicting behaviors
+  wins.
+
+Justify your answer.
+
+## Question 6: `oracle_kind`
+
+A test oracle is what tells a test the correct outcome. Classify the oracle a
+test writer could find without the task record: someone who has only the buggy
+checkout and an instruction to write tests.
+
+Use the issue, discussion, repair, and reference tests only to learn what the
+correct behavior is. Then look for where the buggy checkout states or implies
+it. None of these count as an oracle source: `problem_statement`,
+`hints_text`, `pr_description`, `interface`, `meta`, the repair, or the
+reference tests. If the correct behavior appears only in them, the answer is
+`human`.
 
 Choose one label. If more than one fits, choose the first in this order.
 
@@ -182,7 +208,7 @@ Choose one label. If more than one fits, choose the first in this order.
 
 Justify your answer.
 
-## Question 6: `oracle_source`
+## Question 7: `oracle_source`
 
 Where exactly does that oracle come from?
 
@@ -198,7 +224,7 @@ For `specified`:
 
 - `docstring_or_comment`: a docstring or comment states the behavior.
 - `signature_or_type`: a signature, type hint, or declared interface states it.
-- `repository_documentation`: the repository's documentation states it.
+- `repository_documentation`: documentation files in the checkout state it.
 - `external_specification`: a standard, protocol, or library documentation the
   code follows states it.
 
@@ -219,7 +245,7 @@ For `human`:
 
 Justify your answer.
 
-## Question 7: `required_test_scope`
+## Question 8: `required_test_scope`
 
 What is the broadest scope a valid test must exercise?
 
@@ -237,7 +263,7 @@ Choose one label.
 
 Justify your answer.
 
-## Question 8: `benchmark_quality`
+## Question 9: `benchmark_quality`
 
 Is this task sound enough to use?
 
@@ -280,6 +306,7 @@ For an in-scope task, return:
     "justification": "..."
   },
   "required_test_setup": { "answer": "special_input", "justification": "..." },
+  "subjectivity": { "answer": "objective", "justification": "..." },
   "oracle_kind": { "answer": "specified", "justification": "..." },
   "oracle_source": {
     "answer": "docstring_or_comment",

@@ -75,6 +75,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Judge wall-time limit for this pass, instead of the run's saved one",
     )
     judge_parser.add_argument(
+        "--model",
+        help="Judge model for this pass, instead of the run's saved one",
+    )
+    judge_parser.add_argument(
         "--rubric",
         type=Path,
         metavar="PATH",
@@ -143,6 +147,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         config, paths = _load_saved_run(args.run_dir)
         if args.time_limit is not None:
             config = _with_judge_limit(config, args.time_limit)
+        if args.model is not None:
+            config = _with_judge_model(config, args.model)
         judge(config, paths, rubric=args.rubric)
         output = report(paths)
     elif args.command == "agreement":
@@ -170,6 +176,15 @@ def _with_judge_limit(config: RunConfig, seconds: float) -> RunConfig:
     """
     limit = WallTimeLimit(kind="wall_seconds", value=seconds)
     judge_config = config.require_judge().model_copy(update={"limit": limit})
+    return config.model_copy(update={"judge": judge_config})
+
+
+def _with_judge_model(config: RunConfig, model: str) -> RunConfig:
+    """The saved configuration with a different judge model.
+
+    The saved file stays as it was; the judge's result records the model it ran with.
+    """
+    judge_config = config.require_judge().model_copy(update={"model": model})
     return config.model_copy(update={"judge": judge_config})
 
 

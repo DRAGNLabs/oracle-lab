@@ -1,0 +1,27 @@
+# Five study problems for tuning the round-1 judge rubrics, all from the round-0
+# review set, so new judgments can be compared with the old ones and their human
+# ratings. Keep them out of the final agreement set.
+# Reclassify them with:
+#   uv run oracle-lab setup configs/problems/tuning.yaml --reclassify
+classifier:
+  harness: codex
+  provider: openrouter
+  model: google/gemini-4-hydrogen
+  limit:
+    kind: wall_seconds
+    value: 900
+
+rubric: ../../prompts/judge/task-classification-rubric.md
+
+output: ../../output
+
+problems:
+  - instance: matplotlib__matplotlib-20859
+  - instance: pallets__werkzeug-2206
+    kind: swerebench_v2
+  - instance: hypothesisworks__hypothesis-2723
+    kind: swerebench_v2
+  - instance: getmoto__moto-9005
+    kind: swerebench_v2
+  - instance: aws-cloudformation__cfn-lint-3900
+    kind: swerebench_v2

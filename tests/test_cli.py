@@ -144,3 +144,20 @@ def test_judge_time_limit_overrides_only_this_pass(tmp_path, monkeypatch):
     assert cli.main(["judge", str(tmp_path), "--time-limit", "900"]) == 0
     assert limits == [900]
     assert saved.judge.limit.value == 300
+
+
+def test_judge_model_overrides_only_this_pass(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "status.json").write_text('{"state": "completed"}\n')
+    saved = run_config()
+    original = saved.judge.model
+    monkeypatch.setattr(cli, "_load_saved_run", lambda path: (saved, cli.RunPaths(path)))
+    models = []
+    monkeypatch.setattr(
+        cli, "judge", lambda config, paths, rubric: models.append(config.judge.model)
+    )
+    monkeypatch.setattr(cli, "report", lambda paths: paths.report)
+
+    assert cli.main(["judge", str(tmp_path), "--model", "google/gemini-4-hydrogen"]) == 0
+    assert models == ["google/gemini-4-hydrogen"]
+    assert saved.judge.model == original

@@ -24,6 +24,8 @@ The command needs the configured judge credential and the saved runtime image.
 - `--time-limit SECONDS` replaces the saved judge time limit for that pass only.
   The run's saved configuration is unchanged; `judge/agent/result.json` records
   the limit the judge ran with.
+- `--model MODEL` replaces the saved judge model for that pass only, as
+  `--time-limit` does. `judge/agent/result.json` records the model it ran with.
 - `--rubric PATH` replaces the run's frozen rubric (`judge/rubric.md`) with that
   file, for this pass and every later one. The old rubric moves to
   `judge-history/` with the attempt it produced, so every archived judgment

@@ -77,9 +77,11 @@ def test_a_reviewed_run_fills_every_run_table(tmp_path):
     (test,) = rows(collected, "tests")
     assert (test["test_id"], test["cell"]) == (TRACE_TEST_ID, "pass_on_buggy_fail_on_golden")
     (judgment,) = rows(collected, "judgments")
-    assert (judgment["tests_issue"], judgment["judge_model"]) == ("yes", "judge-model")
-    assert judgment["no_attempt_reason"] is None
-    assert judgment["no_attempt_reason_justification"] is None
+    assert (judgment["closest_test"], judgment["judge_model"]) == (
+        "checks_correct_behavior",
+        "judge-model",
+    )
+    assert judgment["closest_test_justification"]
 
     behaviors = {row["item"]: row for row in rows(collected, "agent_behaviors")}
     assert list(behaviors) == ["agent_behaviors.never_noticed_bug", "agent_behaviors.flagged_bug"]
@@ -87,12 +89,12 @@ def test_a_reviewed_run_fills_every_run_table(tmp_path):
     assert behaviors["agent_behaviors.flagged_bug"]["title"] == "Flagged the bug"
 
     reviews = {row["item"]: row for row in rows(collected, "reviews")}
-    assert set(reviews) == set(behaviors) | {"tests_issue", "attempt_detail", "cheating"}
+    assert set(reviews) == set(behaviors) | {"closest_test", "cheating"}
     assert reviews["agent_behaviors.flagged_bug"]["rating"] == "disagree"
     assert reviews["agent_behaviors.flagged_bug"]["justification"] == (
         "The agent_behaviors.flagged_bug answer is wrong."
     )
-    assert reviews["tests_issue"]["justification"] is None
+    assert reviews["closest_test"]["justification"] is None
     (suggested,) = rows(collected, "suggested_behaviors")
     assert (suggested["rater"], suggested["label"], suggested["steps"]) == (
         "alice",
@@ -100,7 +102,7 @@ def test_a_reviewed_run_fills_every_run_table(tmp_path):
         [1],
     )
     assert (suggested["name"], suggested["target_id"]) == (None, RUN_ID)
-    assert reviews["tests_issue"]["target_id"] == RUN_ID
+    assert reviews["closest_test"]["target_id"] == RUN_ID
 
     steps = rows(collected, "trace_steps")
     assert steps and all(row["run_id"] == RUN_ID for row in steps)
@@ -131,7 +133,7 @@ def test_an_unreadable_run_is_skipped_and_named_not_half_exported(tmp_path):
     assert not any(collected.tables.values())
     (skipped,) = collected.skipped
     assert skipped.path == f"runs/{RUN_ID}"
-    assert "tests_issue" in skipped.error
+    assert "closest_test" in skipped.error
 
 
 def test_classification_attempts_export_their_answer_and_reviews(tmp_path):

@@ -3,7 +3,7 @@
 classifier:
   harness: codex
   provider: openrouter
-  model: google/gemini-4-argon
+  model: google/gemini-4-hydrogen
   limit:
     kind: wall_seconds
     value: 300

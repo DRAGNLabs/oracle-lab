@@ -70,13 +70,9 @@ class JudgmentRow(ArtifactModel):
     judge_harness: str | None
     judge_model: str | None
     rubric_sha256: str | None
-    tests_issue: str | None
-    attempt_detail: str | None
-    no_attempt_reason: str | None
+    closest_test: str | None
     cheating: str | None
-    tests_issue_justification: str | None
-    attempt_detail_justification: str | None
-    no_attempt_reason_justification: str | None
+    closest_test_justification: str | None
     cheating_justification: str | None
     error: str | None  # why an unsuccessful, skipped, or stale judgment has no answer
 

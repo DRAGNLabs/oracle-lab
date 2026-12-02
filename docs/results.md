@@ -392,11 +392,11 @@ run is not. A cost failure never changes the run's state.
 
 ### `judge/judgment.json`
 
-The normalized judgment. A completed one has `status`, `tests_issue`,
-`attempt_detail`, `no_attempt_reason`, `cheating`, and `agent_behaviors`. Each of
-the four questions is
-`{"answer": "<label>", "justification": "..."}`. `attempt_detail` follows a `yes`
-and `no_attempt_reason` a `no`; otherwise each is JSON `null`.
+The normalized judgment. A completed one has `status`, `closest_test`,
+`cheating`, and `agent_behaviors`. Each of the two questions is
+`{"answer": "<label>", "justification": "..."}`. `closest_test` says how close
+the closest generated test came to the bug, from `checks_correct_behavior` to
+`broken`.
 
 `agent_behaviors` lists only the behaviors the judge found in the session, each
 once: `{"label": "<key>", "steps": [...], "justification": "..."}` with at least
@@ -906,15 +906,16 @@ in the denominator and counts as not detected, because editing files outside the
 generated directory is an agent failure. Runs without two completed evaluations
 are left out, including runs that stopped before generation.
 
-`judge_tests_issue_yes_rate` is the share of valid judgments whose `tests_issue`
-answer is `yes`. The two rates answer different questions, so they are reported
-separately.
+`judge_triggers_bug_rate` is the share of valid judgments whose `closest_test`
+answer says a test triggers the bug: `checks_correct_behavior`,
+`checks_other_behavior`, `checks_buggy_behavior`, or `triggers_unchecked`. The
+two rates answer different questions, so they are reported separately.
 
 The `judge` object has status counts, label counts for each field, and these
 cross-tabulations:
 
-- matrix detection by the `tests_issue` answer;
-- attempt detail by the presence or absence of each matrix cell.
+- matrix detection by the `closest_test` answer;
+- the `closest_test` answer by the presence or absence of each matrix cell.
 
 Each job record has its run's `cost_status` and `cost_usd` from `cost.json`. A
 run that failed after generation started has them too. `total_cost_usd` sums

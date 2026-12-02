@@ -25,7 +25,7 @@ from oracle_lab.judge.generation.run import judge as run_judge
 from oracle_lab.paths import RunPaths
 
 SAMPLE = RUN_CONFIG
-VALID_JUDGMENT = json.dumps(judgment_labels(attempt_detail="missing_required_condition"), indent=2)
+VALID_JUDGMENT = json.dumps(judgment_labels(closest_test="misses_trigger"), indent=2)
 
 
 def judge(paths):
@@ -96,7 +96,7 @@ def test_standalone_judge_saves_prompt_raw_output_provenance_and_labels(tmp_path
     assert paths.judge.judgment_raw.read_text() == VALID_JUDGMENT
     judgment = read_json(paths.judge.judgment)
     assert judgment["status"] == "completed"
-    assert judgment["tests_issue"]["answer"] == "yes"
+    assert judgment["closest_test"]["answer"] == "misses_trigger"
     result = read_json(paths.judge.result)
     assert result["model"] == "judge-model"
     assert result["harness"] == "claude"
@@ -335,7 +335,7 @@ def test_late_failure_keeps_the_judgment_the_attempt_already_produced(tmp_path, 
 
     judgment = read_json(paths.judge.judgment)
     assert judgment["status"] == "completed"
-    assert judgment["tests_issue"]["answer"] == "yes"
+    assert judgment["closest_test"]["answer"] == "misses_trigger"
     attempt = read_json(paths.judge.result)
     assert attempt["errors"][-1]["message"] == "Could not remove benchmark container"
 

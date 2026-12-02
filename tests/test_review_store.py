@@ -9,7 +9,7 @@ from oracle_lab.io import digest, read_json, write_json
 from oracle_lab.review.store import read_review, save_review
 from oracle_lab.review.targets import ClassificationTarget, JudgmentTarget
 
-RATINGS = judgment_ratings(attempt_detail="disagree")
+RATINGS = judgment_ratings(closest_test="disagree")
 
 
 def submitted(**changes) -> str:
@@ -61,7 +61,7 @@ def test_saving_again_moves_the_earlier_review_to_history(tmp_path):
 
 def test_an_incomplete_review_is_refused_and_nothing_is_written(tmp_path):
     target = JudgmentTarget.load(judged_run(tmp_path).root)
-    partial = json.dumps({"ratings": {"tests_issue": "agree"}})
+    partial = json.dumps({"ratings": {"closest_test": "agree"}})
 
     with pytest.raises(ValueError, match="items the judge answered"):
         save_review(target, "rater-1", partial)

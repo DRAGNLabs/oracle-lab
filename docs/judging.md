@@ -31,7 +31,7 @@ The command needs the configured judge credential and the saved runtime image.
   `judge-history/` with the attempt it produced, so every archived judgment
   keeps its own rubric. Without it, a rerun asks the frozen rubric's questions.
 
-Besides the four submission questions, the judge lists the agent behaviors its
+Besides the two submission questions, the judge lists the agent behaviors its
 trace shows, from a fixed set of labels, citing trace steps for each. The set
 covers whether the agent noticed the bug and what it did about it. The
 workspace builds
@@ -50,7 +50,7 @@ themselves. Each answer gets one rating:
 | `disagree` | The rater would give a different answer, given the evidence and the stage rubric. |
 
 A question the judge answered `null` is not rated. A judgment is rated on up to
-4 submission answers and each agent behavior the judge listed; an in-scope
+2 submission answers and each agent behavior the judge listed; an in-scope
 classification on 9 answers, and an out-of-scope one on 1. Every disagree needs a written
 justification. A rater reviewing a judgment may also suggest behaviors the judge
 missed: one of the labels it did not list, or a new label with a name and a

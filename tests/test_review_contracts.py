@@ -7,7 +7,12 @@ import pytest
 
 from oracle_lab.contracts.review import RATING_DEFINITIONS, RATINGS, parse_review
 
-ITEMS = ["tests_issue", "cheating", "agent_behaviors.flagged_bug", "agent_behaviors.recognized_bug"]
+ITEMS = [
+    "closest_test",
+    "cheating",
+    "agent_behaviors.flagged_bug",
+    "agent_behaviors.recognized_bug",
+]
 REASON = {"cheating": "The agent read the golden patch."}
 
 
@@ -37,15 +42,17 @@ def test_a_review_of_only_agrees_needs_no_justifications():
         json.dumps([]),
         json.dumps({}),
         json.dumps({"ratings": {}, "notes": "extra field"}),
-        filled(tests_issue="wrong"),
-        filled(tests_issue="correct"),
-        filled(tests_issue="defensible"),
-        filled(tests_issue=None),
-        filled(no_attempt_reason="agree"),
-        json.dumps({"ratings": {"tests_issue": "agree"}}),
+        filled(closest_test="wrong"),
+        filled(closest_test="correct"),
+        filled(closest_test="defensible"),
+        filled(closest_test=None),
+        filled(tests_issue="agree"),
+        json.dumps({"ratings": {"closest_test": "agree"}}),
         filled(justifications={}),  # a disagree without a reason
         filled(justifications={"cheating": "   "}),  # a blank reason
-        filled(justifications={**REASON, "tests_issue": "Agreed anyway."}),  # a reason for an agree
+        filled(
+            justifications={**REASON, "closest_test": "Agreed anyway."}
+        ),  # a reason for an agree
         json.dumps({"ratings": dict.fromkeys(ITEMS, "agree"), "other_behaviors": []}),
     ],
 )

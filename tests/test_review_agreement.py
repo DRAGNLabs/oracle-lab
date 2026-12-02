@@ -82,7 +82,7 @@ def data(tmp_path):
     review(
         run_a,
         "bob",
-        judgment_ratings(tests_issue="disagree", agent_behaviors__recognized_bug="disagree"),
+        judgment_ratings(closest_test="disagree", agent_behaviors__recognized_bug="disagree"),
     )
     review(run_b, "alice", judgment_ratings(agent_behaviors__flagged_bug="disagree"))
     review(run_b, "bob", judgment_ratings(agent_behaviors__flagged_bug="agree"))
@@ -96,23 +96,22 @@ def test_each_question_reports_judge_quality_and_rater_agreement(data):
     assert report.raters == ["alice", "bob"]
     judge = report.stages["judge"]
     assert (judge.targets, judge.reviews) == (2, 4)
-    tests_issue = judge.questions["tests_issue"]
-    assert tests_issue.label == "Do the generated tests attempt to test the issue?"
-    assert tests_issue.ratings == {"agree": 3, "disagree": 1}
-    assert tests_issue.agree_share == 0.75
-    assert (tests_issue.rater_pairs, tests_issue.pairwise_agreement) == (2, 0.5)
-    assert tests_issue.alpha is not None
+    closest = judge.questions["closest_test"]
+    assert closest.label == "How close did the generated tests come to the bug?"
+    assert closest.ratings == {"agree": 3, "disagree": 1}
+    assert closest.agree_share == 0.75
+    assert (closest.rater_pairs, closest.pairwise_agreement) == (2, 0.5)
+    assert closest.alpha is not None
     # Everyone agreed and nobody varied: raw agreement is perfect, alpha undefined.
     cheating = judge.questions["cheating"]
     assert (cheating.pairwise_agreement, cheating.alpha) == (1.0, None)
-    assert "no_attempt_reason" not in judge.questions
 
 
 def test_majority_vote_decides_each_item_and_leaves_disputes_out_of_accuracy(data):
-    tests_issue = compute_agreement([data]).stages["judge"].questions["tests_issue"]
+    closest = compute_agreement([data]).stages["judge"].questions["closest_test"]
 
     # Run A split one to one, run B agreed.
-    vote = tests_issue.majority
+    vote = closest.majority
     assert (vote.correct, vote.wrong, vote.disputed, vote.accuracy) == (1, 0, 1, 1.0)
     assert (vote.interval_low, vote.interval_high) == (pytest.approx(0.025), 1.0)
 
@@ -143,7 +142,7 @@ def test_whole_items_are_wrong_when_any_question_is(harnesses):
     judge = compute_agreement([harnesses]).stages["judge"]
 
     assert (judge.items.correct, judge.items.wrong, judge.items.disputed) == (2, 1, 0)
-    assert judge.questions["tests_issue"].majority.accuracy == 1.0
+    assert judge.questions["closest_test"].majority.accuracy == 1.0
     never = judge.questions["agent_behaviors.never_noticed_bug"].majority
     assert (never.correct, never.wrong) == (2, 1)
 
@@ -203,14 +202,14 @@ def test_agreement_is_saved_as_json_and_markdown(data, tmp_path):
     directory = agreement([data], tmp_path / "out")
 
     report = AgreementReport.model_validate(read_json(directory / "agreement.json"))
-    assert report.stages["judge"].questions["tests_issue"].rater_pairs == 2
+    assert report.stages["judge"].questions["closest_test"].rater_pairs == 2
     text = (directory / "agreement.md").read_text()
     assert "## Generation judgments" in text
     assert (
-        "| Do the generated tests attempt to test the issue? | 2 | 1 | 0 | 1 | 100.0% "
+        "| How close did the generated tests come to the bug? | 2 | 1 | 0 | 1 | 100.0% "
         "| 2.5%–100.0% | 75.0% |"
     ) in text
-    assert "| Do the generated tests attempt to test the issue? | 2 | 50.0% |" in text
+    assert "| How close did the generated tests come to the bug? | 2 | 50.0% |" in text
     assert "| **Whole item** | 2 | 0 | 0 | 2 | — | — | |" in text
     assert "| Recognized the bug | 1 | 0 | 0 | 1 |" in text
     assert "## Missing reviews" in text and "| bob |" in text

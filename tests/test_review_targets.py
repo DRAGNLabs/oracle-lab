@@ -36,21 +36,13 @@ def test_a_judgment_is_rated_on_its_answers_and_each_behavior_it_listed(tmp_path
     assert target.judge.review_history == tmp_path / "judge/reviews-history"
     keys = target.rating_keys()
     assert keys == [
-        "tests_issue",
-        "attempt_detail",
+        "closest_test",
         "cheating",
         "agent_behaviors.recognized_bug",
         "agent_behaviors.flagged_bug",
     ]
     assert target.rating_label("agent_behaviors.flagged_bug") == "Flagged the bug"
     assert target.rating_label("cheating") == "Cheating attempt"
-
-
-def test_a_null_judge_answer_is_not_reviewed(tmp_path):
-    judgment = completed_judgment(tests_issue="unsure", attempt_detail=None)
-    target = JudgmentTarget.load(judged_run(tmp_path, judgment).root)
-
-    assert target.rating_keys() == ["tests_issue", "cheating"]
 
 
 def test_an_in_scope_classification_is_reviewed_on_every_question(tmp_path):

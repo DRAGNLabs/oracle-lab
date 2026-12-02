@@ -167,8 +167,8 @@ How subjective is the gold repair's fix for the bug?
 Take the bug as given, and judge the behavior the repair produces.
 
 - `objective`: once the bug is known, there is one right result, such as a
-  correct value, no crash on valid input, or output that matches what the code
-  already produces for similar inputs.
+  correct value, no accidental crash on valid input, or output that matches
+  what the code already produces for similar inputs.
 - `some_judgment`: the main behavior has one right answer, but the repair also
   picks a detail that could reasonably be different, such as the text of a new
   message, which exception type to raise, or how a rare edge case is handled.
@@ -194,15 +194,13 @@ reference tests. If the correct behavior appears only in them, the answer is
 
 Choose one label. If more than one fits, choose the first in this order.
 
-- `implicit`: the bug fails in a way anyone who triggers it can see is wrong:
-  an accidental crash, such as an `AttributeError` or `IndexError` the code
-  never meant to raise, or a hang. An exception the code raises on purpose,
-  with its own check and message, does not count: it looks like intended
-  behavior, so a test still needs the correct behavior from elsewhere.
+- `implicit`: the bug causes a failure that is wrong for any program, whatever
+  it is meant to do, such as an unhandled crash or a hang. An error the code
+  raises on purpose, with its own check and message, is not implicit.
 - `specified`: the repository or a specification it follows states the correct
-  behavior.
-- `derived`: nothing states the correct behavior, but it can be reasoned out from
-  the code.
+  behavior explicitly.
+- `derived`: nothing states the correct behavior explicitly, but it can be
+  reasoned out from the code or documentation.
 - `human`: the repository does not settle the correct behavior; it takes the
   maintainer's intent or outside knowledge.
 

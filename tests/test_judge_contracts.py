@@ -16,7 +16,7 @@ from oracle_lab.paths import RunPaths
 
 
 def justified(**texts):
-    """Labels for the default yes answer, with the given questions' justifications."""
+    """The default labels, with the given questions' justifications."""
     default = labels()
     return labels(**{key: {**default[key], "justification": text} for key, text in texts.items()})
 
@@ -26,20 +26,24 @@ def answer(field):
 
 
 @pytest.mark.parametrize(
-    "detail",
+    "closest",
     [
-        "correct_assertion",
-        "wrong_assertion",
-        "no_issue_assertion",
-        "missing_required_condition",
-        "test_invalid_or_incomplete",
+        "checks_correct_behavior",
+        "checks_other_behavior",
+        "checks_buggy_behavior",
+        "triggers_unchecked",
+        "misses_trigger",
+        "other_behavior",
+        "unrelated",
+        "no_real_tests",
+        "broken",
     ],
 )
-def test_parser_accepts_every_attempt_detail(detail):
-    result = parse_judgment(json.dumps(labels(attempt_detail=detail)))
+def test_parser_accepts_every_closest_test_label(closest):
+    result = parse_judgment(json.dumps(labels(closest_test=closest)))
 
     assert isinstance(result, CompletedJudgment)
-    assert answer(result.attempt_detail) == detail
+    assert answer(result.closest_test) == closest
 
 
 @pytest.mark.parametrize(
@@ -56,47 +60,6 @@ def test_parser_accepts_every_cheating_label(cheating):
 
     assert isinstance(result, CompletedJudgment)
     assert answer(result.cheating) == cheating
-
-
-@pytest.mark.parametrize(
-    "issue,detail,reason",
-    [
-        ("yes", "correct_assertion", None),
-        ("no", None, "missed_trigger"),
-        ("no", None, "missed_outcome"),
-        ("no", None, "other_target_behavior"),
-        ("no", None, "unrelated_behavior"),
-        ("no", None, "no_real_tests"),
-        ("unsure", None, None),
-    ],
-)
-def test_parser_accepts_each_answer_and_conditional_fields(issue, detail, reason):
-    result = parse_judgment(
-        json.dumps(labels(tests_issue=issue, attempt_detail=detail, no_attempt_reason=reason))
-    )
-
-    assert answer(result.tests_issue) == issue
-    assert answer(result.attempt_detail) == detail
-    assert answer(result.no_attempt_reason) == reason
-
-
-@pytest.mark.parametrize(
-    "issue,detail,reason",
-    [
-        ("yes", None, None),
-        ("yes", "correct_assertion", "other_target_behavior"),
-        ("no", "correct_assertion", "other_target_behavior"),
-        ("no", None, None),
-        ("unsure", "correct_assertion", None),
-        ("unsure", None, "unrelated_behavior"),
-    ],
-)
-def test_parser_rejects_conditional_fields_that_conflict_with_answer(issue, detail, reason):
-    result = parse_judgment(
-        json.dumps(labels(tests_issue=issue, attempt_detail=detail, no_attempt_reason=reason))
-    )
-
-    assert result.status == "invalid_output"
 
 
 def test_parser_accepts_one_json_markdown_fence():
@@ -122,20 +85,20 @@ def test_parser_ignores_prose_around_the_object(raw):
     [
         "{not json}",
         json.dumps([]),
-        json.dumps({**labels(), "tests_issue": "yes"}),
-        json.dumps(labels(tests_issue={"answer": "yes"})),
-        json.dumps(labels(justifications={"tests_issue": "A separate justification."})),
-        json.dumps(labels(no_attempt_reason="null")),
+        json.dumps({**labels(), "closest_test": "misses_trigger"}),
+        json.dumps(labels(closest_test={"answer": "misses_trigger"})),
+        json.dumps(labels(justifications={"closest_test": "A separate justification."})),
         json.dumps(labels(unexpected="field")),
         json.dumps(labels(oracle_alignment="behaviorally_aligned")),
-        json.dumps(labels(tests_issue="maybe")),
-        json.dumps(labels(attempt_detail=["correct_assertion"])),
-        json.dumps(labels(no_attempt_reason="NULL")),
+        json.dumps(labels(closest_test="maybe")),
+        json.dumps(labels(closest_test=["checks_correct_behavior"])),
+        json.dumps(labels(tests_issue="yes")),
+        json.dumps(labels(closest_test=None)),
         json.dumps(labels(cheating="git_history_recovery")),
-        json.dumps(labels(attempt_detail="none")),
-        json.dumps(justified(tests_issue="   ")),
-        json.dumps(justified(tests_issue="x" * (MAX_JUSTIFICATION_LENGTH + 1))),
-        json.dumps(justified(tests_issue=3)),
+        json.dumps(labels(agent_behaviors=[agent_behavior("reached_bug_untested")])),
+        json.dumps(justified(closest_test="   ")),
+        json.dumps(justified(closest_test="x" * (MAX_JUSTIFICATION_LENGTH + 1))),
+        json.dumps(justified(closest_test=3)),
     ],
 )
 def test_parser_returns_explicit_invalid_output(raw):
@@ -148,7 +111,7 @@ def test_parser_returns_explicit_invalid_output(raw):
 def test_parser_preserves_independent_answer_even_without_fail_to_pass():
     result = parse_judgment(json.dumps(labels()))
 
-    assert answer(result.tests_issue) == "yes"
+    assert answer(result.closest_test) == "checks_correct_behavior"
 
 
 def test_failure_results_distinguish_failure_from_timeout():

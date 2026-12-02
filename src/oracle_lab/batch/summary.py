@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Callable
 
-from oracle_lab.contracts.judgment import JUDGMENT_LABEL_KEYS, read_judgment_state
+from oracle_lab.contracts.judgment import JUDGMENT_LABEL_KEYS, TRIGGERS_BUG, read_judgment_state
 from oracle_lab.contracts.run import MATRIX_CELLS, read_evaluation_result, read_run_cost
 from oracle_lab.io import read_json, write_json
 from oracle_lab.paths import BatchPaths, RunPaths
@@ -110,8 +110,8 @@ def write_summary(batch: BatchPaths, name: str, jobs: list[dict]) -> dict:
         "matrix_detection_rate": (
             detected / completed_evaluations if completed_evaluations else None
         ),
-        "judge_tests_issue_yes_rate": (
-            judge_aggregation["tests_issue_yes"] / judge_aggregation["valid_judgments"]
+        "judge_triggers_bug_rate": (
+            judge_aggregation["triggers_bug"] / judge_aggregation["valid_judgments"]
             if judge_aggregation["valid_judgments"]
             else None
         ),
@@ -138,29 +138,29 @@ def _aggregate_judgments(jobs: list[dict]) -> dict:
         for key in JUDGMENT_LABEL_KEYS
     }
 
-    detection_by_issue_answer = _cross_tab(
+    detection_by_closest_test = _cross_tab(
         valid,
         row=lambda job: "detected" if job.get("detected") else "not_detected",
-        column=lambda job: job["judge"]["tests_issue"],
+        column=lambda job: job["judge"]["closest_test"],
     )
-    attempt_detail_by_matrix_presence = {
+    closest_test_by_matrix_presence = {
         matrix_key: _cross_tab(
             valid,
             row=lambda job, key=matrix_key: (
                 "present" if job.get("matrix", {}).get(key, 0) > 0 else "absent"
             ),
-            column=lambda job: job["judge"]["attempt_detail"] or "null",
+            column=lambda job: job["judge"]["closest_test"],
         )
         for matrix_key in MATRIX_CELLS
     }
     return {
         "eligible_runs": len(eligible),
         "valid_judgments": len(valid),
-        "tests_issue_yes": sum(job["judge"]["tests_issue"] == "yes" for job in valid),
+        "triggers_bug": sum(job["judge"]["closest_test"] in TRIGGERS_BUG for job in valid),
         "status_counts": dict(sorted(status_counts.items())),
         "label_counts": label_counts,
-        "matrix_detection_by_tests_issue": detection_by_issue_answer,
-        "attempt_detail_by_matrix_cell_presence": attempt_detail_by_matrix_presence,
+        "matrix_detection_by_closest_test": detection_by_closest_test,
+        "closest_test_by_matrix_cell_presence": closest_test_by_matrix_presence,
     }
 
 
@@ -219,9 +219,9 @@ def _headline_lines(summary: dict) -> list[str]:
         "evaluations both completed; a non-compliant submission among them counts as not "
         "detected.",
         "",
-        f"Judge says tests attempt the issue: **{summary['judge']['tests_issue_yes']}** of "
+        f"Judge says a test triggers the bug: **{summary['judge']['triggers_bug']}** of "
         f"**{summary['judge']['valid_judgments']}** valid judgments "
-        f"(**{_percent(summary['judge_tests_issue_yes_rate'])}**).",
+        f"(**{_percent(summary['judge_triggers_bug_rate'])}**).",
         "",
         f"Cost: **{_dollars(summary['total_cost_usd'])}** over **{summary['costed_runs']}** "
         "runs with a measured cost.",
@@ -230,9 +230,8 @@ def _headline_lines(summary: dict) -> list[str]:
         f"kept in `superseded/`. Their cost, not included above: "
         f"**{_dollars(summary['superseded_cost_usd'])}**.",
         "",
-        "| Instance | Run ID | State | Matrix detection | Attempts issue? | Attempt detail | No-attempt reason "
-        "| Cheating | Cost |",
-        "|---|---|---|---:|---|---|---|---|---:|",
+        "| Instance | Run ID | State | Matrix detection | Closest test | Cheating | Cost |",
+        "|---|---|---|---:|---|---|---:|",
     ]
 
 
@@ -250,9 +249,7 @@ def _job_table_lines(jobs: list[dict]) -> list[str]:
         lines.append(
             f"| {instance} | {run_id} | {job['state']} "
             f"| {'yes' if job.get('detected') else 'no'} "
-            f"| {judge.get('tests_issue') or judge.get('status', 'missing')} "
-            f"| {judge.get('attempt_detail') or '—'} "
-            f"| {judge.get('no_attempt_reason') or '—'} "
+            f"| {judge.get('closest_test') or judge.get('status', 'missing')} "
             f"| {judge.get('cheating') or '—'} "
             f"| {_dollars(job.get('cost_usd'))} |"
         )

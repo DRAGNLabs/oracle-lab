@@ -141,7 +141,7 @@ def _pipeline_lines(
         judge_params = "—"
     judge_result = status
     if status == "completed":
-        judge_result += f", tests issue: {judgment['tests_issue']['answer']}"
+        judge_result += f", closest test: {judgment['closest_test']['answer']}"
     elif status == "skipped":
         judge_result += " (no tests)"
     rows.append(("Judge", judge_params, judge_result))
@@ -205,8 +205,8 @@ def _judge_lines(judgment: dict) -> list[str]:
     lines = ["## Judgment", ""]
     if status == "completed":
         lines += [
-            "| Tests issue? | Attempt detail | No-attempt reason | Cheating |",
-            "|---|---|---|---|",
+            "| Closest test | Cheating |",
+            "|---|---|",
             "| " + " | ".join(_answer(judgment[key]) for key in JUDGMENT_LABELS) + " |",
             "",
             *_justification_lines(judgment, JUDGMENT_LABELS),
@@ -216,8 +216,8 @@ def _judge_lines(judgment: dict) -> list[str]:
         lines += [f"Stale: {judgment['reason']}", ""]
         previous = judgment.get("previous_judgment", {})
         if previous.get("status") == "completed":
-            answer = previous["tests_issue"]["answer"]
-            lines += [f"Previous tests-issue answer: `{answer}`.", ""]
+            answer = previous["closest_test"]["answer"]
+            lines += [f"Previous closest-test answer: `{answer}`.", ""]
     elif status == "skipped":
         lines += [f"Skipped: {judgment['reason']}", ""]
     elif status in {"invalid_output", "invalid_artifact", "failed", "timed_out"}:

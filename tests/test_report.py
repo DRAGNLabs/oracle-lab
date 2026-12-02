@@ -129,13 +129,9 @@ def report_results(**changes):
 
 def completed_judgment(**changes):
     return fixture_completed_judgment(
-        tests_issue={
-            "answer": "yes",
+        closest_test={
+            "answer": "checks_correct_behavior",
             "justification": "The generated assertion reaches the issue.",
-        },
-        attempt_detail={
-            "answer": "correct_assertion",
-            "justification": "It distinguishes both revisions.",
         },
         **changes,
     )
@@ -174,12 +170,11 @@ def test_report_renders_completed_judge_with_provenance_and_supporting_files(tmp
     text = report(paths).read_text()
 
     assert (
-        "| Judge | claude 2.1.263, judge-model, anthropic, 60 s limit | completed, tests issue: yes |"
+        "| Judge | claude 2.1.263, judge-model, anthropic, 60 s limit | completed, closest test: checks_correct_behavior |"
         in text
     )
-    assert "| yes | correct_assertion | — | no |" in text
-    assert "`tests_issue`:\n\n> The generated assertion reaches the issue." in text
-    assert "`attempt_detail`:\n\n> It distinguishes both revisions." in text
+    assert "| checks_correct_behavior | no |" in text
+    assert "`closest_test`:\n\n> The generated assertion reaches the issue." in text
     assert "### Agent behaviors" in text
     assert "**Changed test to pass**, steps 23, 24:" in text
     assert "| Generate | 4 s | 12 | 0 | 20 |" in text
@@ -214,7 +209,7 @@ def test_report_renders_completed_judge_with_provenance_and_supporting_files(tmp
                 "reason": "Evaluation changed.",
                 "previous_judgment": completed_judgment(),
             },
-            "Previous tests-issue answer: `yes`.",
+            "Previous closest-test answer: `checks_correct_behavior`.",
         ),
     ],
 )

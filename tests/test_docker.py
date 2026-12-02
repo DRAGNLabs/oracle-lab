@@ -192,7 +192,7 @@ def test_reconstruct_privileged_judge_workspace(tmp_path, request):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "credential-fixture")
 
     def fake_judge_executable(sandbox, turn):
-        payload = json.dumps(judgment_labels(tests_issue="unsure", attempt_detail=None))
+        payload = json.dumps(judgment_labels(closest_test="unrelated"))
         script = (
             "import pathlib; "
             "assert pathlib.Path('/oracle-judge/evidence/paired-results.json').is_file(); "

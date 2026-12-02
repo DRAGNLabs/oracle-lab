@@ -19,7 +19,7 @@ from oracle_lab.io import write_json
 from oracle_lab.review.web.session import ReviewSession
 
 ATTEMPT = "classifications/owner__project-1/attempt-1"
-RATINGS = judgment_ratings(attempt_detail="disagree", agent_behaviors__never_noticed_bug="agree")
+RATINGS = judgment_ratings(closest_test="disagree", agent_behaviors__never_noticed_bug="agree")
 
 
 @pytest.fixture
@@ -90,13 +90,13 @@ def test_a_judgment_overview_has_the_questions_answers_and_core_evidence(session
 
     assert [q["key"] for q in overview["questions"]] == list(RATINGS)
     assert overview["questions"][0] == {
-        "key": "tests_issue",
-        "label": "Do the generated tests attempt to test the issue?",
+        "key": "closest_test",
+        "label": "How close did the generated tests come to the bug?",
         "section": "submission",
-        "answer": "yes",
-        "justification": "The evidence supports this tests_issue answer.",
+        "answer": "checks_correct_behavior",
+        "justification": "The evidence supports this closest_test answer.",
     }
-    assert overview["questions"][3] == {
+    assert overview["questions"][2] == {
         "key": "agent_behaviors.never_noticed_bug",
         "label": "Never noticed the bug",
         "section": "agent_behaviors",

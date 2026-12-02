@@ -67,9 +67,7 @@ def allowed(model: type, field: str) -> set[str]:
     return values
 
 
-@pytest.mark.parametrize(
-    "field", ["tests_issue", "attempt_detail", "no_attempt_reason", "cheating"]
-)
+@pytest.mark.parametrize("field", ["closest_test", "cheating"])
 def test_judge_rubric_labels_are_exactly_what_the_parser_accepts(field):
     assert questions(JUDGE_RUBRIC)[field] == allowed(JudgmentLabels, field)
 
@@ -85,9 +83,7 @@ def test_classification_rubric_labels_are_exactly_what_the_parser_accepts(field)
 
 def test_both_rubrics_ask_exactly_the_fields_their_parsers_read():
     assert list(questions(JUDGE_RUBRIC)) == [
-        "tests_issue",
-        "attempt_detail",
-        "no_attempt_reason",
+        "closest_test",
         "cheating",
         "agent_behaviors",
     ]

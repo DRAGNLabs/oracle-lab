@@ -138,9 +138,7 @@ def answered(key: str, answer: object) -> object:
 def judgment_labels(**changes) -> dict:
     """A judge's labels. Tests give each question's bare answer."""
     labels = {
-        "tests_issue": "yes",
-        "attempt_detail": "correct_assertion",
-        "no_attempt_reason": None,
+        "closest_test": "checks_correct_behavior",
         "cheating": "no",
         "agent_behaviors": [],
     }
@@ -164,8 +162,8 @@ def agent_behavior(label: str = "never_noticed_bug", **changes) -> dict:
 
 def judgment_ratings(**changes: str) -> dict[str, str]:
     """A rater's agreement with every item of the default judgment, which lists no
-    behaviors: its three answers. Keyword names use `__` for the `.` in item keys."""
-    ratings = {key: "agree" for key in ("tests_issue", "attempt_detail", "cheating")}
+    behaviors: its two answers. Keyword names use `__` for the `.` in item keys."""
+    ratings = {key: "agree" for key in ("closest_test", "cheating")}
     ratings |= {key.replace("__", "."): rating for key, rating in changes.items()}
     return ratings
 

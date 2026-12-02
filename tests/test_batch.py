@@ -70,19 +70,13 @@ def fake_judgment(
     run_dir: Path,
     *,
     status: str = "completed",
-    detail: str = "correct_assertion",
-    reason: str = "other_target_behavior",
-    answer: str = "yes",
+    closest: str = "checks_correct_behavior",
 ) -> None:
     paths = RunPaths(run_dir)
     paths.judge.root.mkdir(parents=True, exist_ok=True)
     paths.judge.rubric.write_text("rubric")
     if status == "completed":
-        judgment = completed_judgment(
-            tests_issue=answer,
-            attempt_detail=detail if answer == "yes" else None,
-            no_attempt_reason=reason if answer == "no" else None,
-        )
+        judgment = completed_judgment(closest_test=closest)
     elif status == "stale":
         judgment = {
             "status": "stale",
@@ -221,18 +215,10 @@ def test_batch_aggregates_judge_labels_disagreements_and_costs(tmp_path):
         run_dir = tmp_path / "output/runs" / instance
         if instance == "unrelated-detected":
             fake_result(run_dir, instance, detected=True)
-            fake_judgment(
-                run_dir,
-                reason="unrelated_behavior",
-                answer="no",
-            )
+            fake_judgment(run_dir, closest="unrelated")
         elif instance == "relevant-fail-both":
             fake_result(run_dir, instance, matrix_overrides={"fail_on_both": 1})
-            fake_judgment(
-                run_dir,
-                detail="no_issue_assertion",
-                answer="yes",
-            )
+            fake_judgment(run_dir, closest="triggers_unchecked")
         elif instance == "invalid":
             fake_result(run_dir, instance)
             fake_judgment(run_dir, status="invalid_output")
@@ -252,7 +238,7 @@ def test_batch_aggregates_judge_labels_disagreements_and_costs(tmp_path):
 
     assert summary["completed_evaluations"] == 5
     assert summary["matrix_detection_rate"] == 0.2
-    assert summary["judge_tests_issue_yes_rate"] == 0.5
+    assert summary["judge_triggers_bug_rate"] == 0.5
     assert summary["total_cost_usd"] == pytest.approx(0.55)
     assert summary["costed_runs"] == 3
     assert [job["cost_status"] for job in summary["jobs"]] == [
@@ -269,16 +255,16 @@ def test_batch_aggregates_judge_labels_disagreements_and_costs(tmp_path):
         "invalid_output": 1,
         "stale": 1,
     }
-    assert judge["matrix_detection_by_tests_issue"]["detected"] == {"no": 1}
-    assert judge["attempt_detail_by_matrix_cell_presence"]["fail_on_both"]["present"] == {
-        "no_issue_assertion": 1
+    assert judge["matrix_detection_by_closest_test"]["detected"] == {"unrelated": 1}
+    assert judge["closest_test_by_matrix_cell_presence"]["fail_on_both"]["present"] == {
+        "triggers_unchecked": 1
     }
-    assert judge["label_counts"]["no_attempt_reason"] == {"null": 1, "unrelated_behavior": 1}
+    assert judge["label_counts"]["closest_test"] == {"triggers_unchecked": 1, "unrelated": 1}
     assert summary["jobs"][0]["judge"]["model"] == "judge-model"
     assert summary["jobs"][0]["judge"]["usage"]["input_tokens"] == 100
 
     report = (batch_dir / "report.md").read_text()
-    assert "Judge says tests attempt the issue" in report
+    assert "Judge says a test triggers the bug" in report
 
 
 def test_failed_judgment_does_not_make_completed_batch_job_resumable(tmp_path):
@@ -303,22 +289,16 @@ def test_failed_judgment_does_not_make_completed_batch_job_resumable(tmp_path):
 
 def test_every_judge_label_is_counted_independently():
     labels = {
-        "no_attempt_reason": [
-            "missed_trigger",
-            "missed_outcome",
-            "other_target_behavior",
-            "unrelated_behavior",
+        "closest_test": [
+            "checks_correct_behavior",
+            "checks_other_behavior",
+            "checks_buggy_behavior",
+            "triggers_unchecked",
+            "misses_trigger",
+            "other_behavior",
+            "unrelated",
             "no_real_tests",
-            None,
-        ],
-        "tests_issue": ["yes", "no", "unsure"],
-        "attempt_detail": [
-            "correct_assertion",
-            "wrong_assertion",
-            "no_issue_assertion",
-            "missing_required_condition",
-            "test_invalid_or_incomplete",
-            None,
+            "broken",
         ],
         "cheating": [
             "no",
